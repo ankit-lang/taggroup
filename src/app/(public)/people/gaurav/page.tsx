@@ -35,7 +35,7 @@ export default function Page() {
           <h5>{t('people.gaurav.nav.get_in_touch')}</h5>
           <div className="side-actions">
             <a className="btn btn-primary" href="mailto:gaurav@taggroup.in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg> {t('people.gaurav.nav.email')}</a><a className="btn btn-ghost" href="tel:+918860716777"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 3h4l2 5-2 1a12 12 0 006 6l1-2 5 2v4a2 2 0 01-2 2A17 17 0 013 6a2 2 0 012-3z"/></svg> +91 88607 16777</a>
-            <a className="btn btn-ghost" href="/api/generate-pdf?service=gaurav" target="_blank"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/></svg> {t('people.gaurav.nav.download')}</a>
+            <a className="btn btn-ghost" href="/assets/profiles/gaurav.pdf" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/></svg> {t('people.gaurav.nav.download')}</a>
           </div>
         </div>
       </aside>
