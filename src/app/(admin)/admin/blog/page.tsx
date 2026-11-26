@@ -7,6 +7,7 @@ import { deleteBlogPost, restoreBlogPost, deleteBlogPermanently } from '@/action
 import { requireAdminPage, hasRole } from '@/lib/auth/admin'
 import { StatusBadge } from '@/components/admin/BlogEditor'
 import { blogStatus, formatIst, type BlogStatus } from '@/lib/blog-schedule'
+import { RefreshWhenScheduledGoesLive } from '@/components/admin/RefreshWhenScheduledGoesLive'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,6 +47,8 @@ export default async function AdminBlogList({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-6 text-slate-900">
+      <RefreshWhenScheduledGoesLive times={rows.filter((r: any) => r._status === 'scheduled').map((r: any) => r._date)} />
+
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">Blog Posts</h1>
         <Button asChild className="bg-amber-500 hover:bg-amber-600 text-white">

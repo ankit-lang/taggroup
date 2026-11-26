@@ -38,7 +38,7 @@ export default async function PublicationDetailPage({ params }: { params: Promis
           <span className="eyebrow">{publication.category || 'General'}</span>
           <h1 style={{"maxWidth":"24ch"}}>{publication.title}</h1>
           <p>
-            {new Date(publication.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+            {new Date(publication.published_at || publication.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
             {/* You can add author fetching here if you expand the schema */}
           </p>
         </div>

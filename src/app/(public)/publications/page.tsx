@@ -119,7 +119,7 @@ export default async function PublicationsPage({
                   <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '.80rem', color: 'var(--text-muted)' }}>
                       <Calendar style={{ width: '13px', height: '13px' }} />
-                      {new Date(pub.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      {new Date(pub.published_at || pub.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                     </span>
 
                     {pub.pdf_url ? (
