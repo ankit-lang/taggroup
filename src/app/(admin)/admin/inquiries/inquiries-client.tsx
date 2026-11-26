@@ -122,6 +122,7 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
       const res = await deleteInquiry(id, sourceTable);
       if (!res.success) throw new Error(res.error);
       setInquiries(prev => prev.filter(i => !(i.id === id && i.source_table === sourceTable)));
+      if (selectedInquiry?.id === id) { setSelectedInquiry(null); setEditing(false); }
       toast.success('Inquiry deleted');
     } catch (err: any) {
       toast.error('Failed to delete: ' + err.message);
@@ -377,150 +378,167 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
 
       {/* Slide-Over Sheet */}
       <Sheet open={!!selectedInquiry} onOpenChange={(open) => { if (!open) { setSelectedInquiry(null); setEditing(false); } }}>
-        <SheetContent className="sm:max-w-md w-full overflow-y-auto" style={{ background: '#fff', borderColor: '#e4e8ee', color: '#1a2332' }}>
+        <SheetContent className="sm:max-w-lg w-full p-0 gap-0 flex flex-col" style={{ background: '#fff', borderColor: '#e4e8ee', color: '#1a2332' }}>
           {selectedInquiry && (
             <>
-              <SheetHeader className="mb-6 pb-4 border-b border-slate-100">
-                <div className="flex justify-between items-start mb-2">
+              {/* Header */}
+              <SheetHeader className="px-6 pt-6 pb-5 border-b border-slate-100 bg-slate-50/60 gap-3 shrink-0">
+                <div className="flex items-center gap-2 pr-10">
                   {getTypeBadge(selectedInquiry.type)}
                   {getStatusBadge(selectedInquiry.status)}
                 </div>
-                <div className="flex items-start justify-between gap-3">
-                  <SheetTitle className="text-2xl text-slate-900">{selectedInquiry.name}</SheetTitle>
-                  {!editing && (
-                    <Button variant="outline" size="sm" onClick={() => openInquiry(selectedInquiry, true)} className="shrink-0">
+                <div className="flex items-center gap-3">
+                  <div className="h-11 w-11 shrink-0 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center font-semibold">
+                    {(selectedInquiry.name || '?').trim().split(/\s+/).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <SheetTitle className="text-lg font-semibold leading-snug text-slate-900 break-words">
+                      {editing ? 'Edit inquiry' : selectedInquiry.name}
+                    </SheetTitle>
+                    <SheetDescription className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                      <Calendar className="h-3 w-3" /> Submitted {formatIst(selectedInquiry.created_at, { withTime: true })}
+                    </SheetDescription>
+                  </div>
+                </div>
+                {!editing && (
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" className="bg-white" onClick={() => openInquiry(selectedInquiry, true)}>
                       <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
                     </Button>
-                  )}
-                </div>
-                <SheetDescription>
-                  Submitted on {formatIst(selectedInquiry.created_at, { withTime: true })}
-                </SheetDescription>
+                    {selectedInquiry.email && (
+                      <Button size="sm" className="bg-amber-500 hover:bg-amber-600 text-white" asChild>
+                        <a href={`mailto:${selectedInquiry.email}?subject=Re: Your Inquiry with TAG Advisors`}><Mail className="h-3.5 w-3.5 mr-1.5" /> Reply by email</a>
+                      </Button>
+                    )}
+                  </div>
+                )}
               </SheetHeader>
 
               {editing ? (
-                <form className="space-y-4" onSubmit={e => { e.preventDefault(); saveEdit(); }}>
-                  {EDIT_FIELDS.map(f => (
-                    <div key={f.key} className="space-y-1.5">
-                      <label className="text-sm font-medium text-slate-700">{f.label}</label>
-                      {f.textarea ? (
-                        <textarea
-                          rows={6}
-                          value={(draft[f.key] as string) ?? ''}
-                          onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
-                          className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
-                        />
-                      ) : (
-                        <Input
-                          type={f.type || 'text'}
-                          required={f.key === 'name'}
-                          value={(draft[f.key] as string) ?? ''}
-                          onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
-                          className="bg-white"
-                        />
-                      )}
-                    </div>
-                  ))}
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-slate-700">Status</label>
-                    <select value={draft.status} onChange={e => setDraft(d => ({ ...d, status: e.target.value }))} className={`${selectBox} w-full`}>
-                      <option value="new">New / Unread</option>
-                      <option value="contacted">In Progress</option>
-                      <option value="archived">Archived</option>
-                    </select>
+                <form className="flex flex-col flex-1 min-h-0" onSubmit={e => { e.preventDefault(); saveEdit(); }}>
+                  <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6" data-lenis-prevent>
+                    <section className="space-y-3">
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Contact details</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {EDIT_FIELDS.filter(f => !f.textarea).map(f => (
+                          <label key={f.key} className={`space-y-1.5 ${f.key === 'name' || f.key === 'service' ? 'sm:col-span-2' : ''}`}>
+                            <span className="block text-sm font-medium text-slate-700">
+                              {f.label}{f.key === 'name' && <span className="text-rose-500"> *</span>}
+                            </span>
+                            <Input
+                              type={f.type || 'text'}
+                              required={f.key === 'name'}
+                              value={(draft[f.key] as string) ?? ''}
+                              onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
+                              placeholder={f.key === 'name' ? '' : '—'}
+                              className="bg-white h-10"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </section>
+
+                    <section className="space-y-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Message</h4>
+                      <textarea
+                        rows={7}
+                        value={(draft.message as string) ?? ''}
+                        onChange={e => setDraft(d => ({ ...d, message: e.target.value }))}
+                        className="w-full rounded-md border border-slate-200 bg-white px-3 py-2.5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500 resize-y"
+                      />
+                    </section>
+
+                    <section className="space-y-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Status</h4>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[['new', 'New / Unread', 'border-blue-300 bg-blue-50 text-blue-700'], ['contacted', 'In Progress', 'border-emerald-300 bg-emerald-50 text-emerald-700'], ['archived', 'Archived', 'border-slate-300 bg-slate-100 text-slate-700']].map(([key, label, on]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setDraft(d => ({ ...d, status: key }))}
+                            className={`rounded-md border px-2 py-2 text-sm font-medium transition-colors ${draft.status === key ? on : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </section>
                   </div>
-                  <div className="flex gap-2 pt-2">
-                    <Button type="submit" disabled={saving} className="bg-amber-500 hover:bg-amber-600 text-white">
+
+                  {/* Sticky footer */}
+                  <div className="shrink-0 border-t border-slate-200 bg-white px-6 py-4 flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={() => setEditing(false)} disabled={saving}>Cancel</Button>
+                    <Button type="submit" disabled={saving} className="bg-amber-500 hover:bg-amber-600 text-white min-w-32">
                       {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />} Save changes
                     </Button>
-                    <Button type="button" variant="outline" onClick={() => setEditing(false)} disabled={saving}>Cancel</Button>
                   </div>
                 </form>
               ) : (
-              <div className="space-y-6">
-                
-                {/* Contact Details Grid */}
-                <div className="grid grid-cols-1 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
-                  {selectedInquiry.email && (
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-slate-600">
-                        <Mail className="h-4 w-4" /> <span className="text-sm font-medium">Email</span>
-                      </div>
-                      <a href={`mailto:${selectedInquiry.email}`} className="text-sm text-blue-600 hover:underline">{selectedInquiry.email}</a>
-                    </div>
-                  )}
-                  {selectedInquiry.phone && (
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-slate-600">
-                        <Phone className="h-4 w-4" /> <span className="text-sm font-medium">Phone</span>
-                      </div>
-                      <a href={`tel:${selectedInquiry.phone}`} className="text-sm text-blue-600 hover:underline">{selectedInquiry.phone}</a>
-                    </div>
-                  )}
-                  {selectedInquiry.company && (
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-slate-600">
-                        <Building2 className="h-4 w-4" /> <span className="text-sm font-medium">Company</span>
-                      </div>
-                      <span className="text-sm font-medium text-slate-900">{selectedInquiry.company}</span>
-                    </div>
-                  )}
-                  {selectedInquiry.designation && (
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-sm font-medium text-slate-600">Designation</span>
-                      <span className="text-sm text-slate-900 text-right">{selectedInquiry.designation}</span>
-                    </div>
-                  )}
-                  {selectedInquiry.service && (
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="text-sm font-medium text-slate-600">Service</span>
-                      <span className="text-sm text-slate-900 text-right">{selectedInquiry.service}</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Message */}
-                {selectedInquiry.message && (
-                  <div>
-                    <h4 className="text-sm font-semibold text-slate-900 mb-2">Full Message</h4>
-                    <div className="bg-slate-50 border-l-2 border-amber-500 rounded-r-lg p-4 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">
-                      {selectedInquiry.message}
-                    </div>
-                  </div>
-                )}
-
-                {/* Newsletters */}
-                {selectedInquiry.newsletters && selectedInquiry.newsletters.length > 0 && (
-                  <div>
-                    <h4 className="text-sm font-semibold text-slate-900 mb-2">Requested Subscriptions</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedInquiry.newsletters.map((n: string) => (
-                        <Badge key={n} variant="outline" className="bg-slate-50 text-slate-600">{n}</Badge>
+                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6" data-lenis-prevent>
+                  {/* Contact details */}
+                  <section className="space-y-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Contact details</h4>
+                    <dl className="rounded-lg border border-slate-200 divide-y divide-slate-100 text-sm">
+                      {[
+                        ['Email', selectedInquiry.email, Mail, selectedInquiry.email ? `mailto:${selectedInquiry.email}` : null],
+                        ['Phone', selectedInquiry.phone, Phone, selectedInquiry.phone ? `tel:${selectedInquiry.phone}` : null],
+                        ['Company', selectedInquiry.company, Building2, null],
+                        ['Designation', selectedInquiry.designation, null, null],
+                        ['Service', selectedInquiry.service, null, null],
+                      ].filter(([, v]) => v).map(([label, value, Icon, href]: any) => (
+                        <div key={label} className="flex items-start justify-between gap-4 px-4 py-2.5">
+                          <dt className="flex items-center gap-2 text-slate-500 shrink-0">
+                            {Icon ? <Icon className="h-3.5 w-3.5" /> : <span className="w-3.5" />} {label}
+                          </dt>
+                          <dd className="text-right text-slate-900 font-medium break-all">
+                            {href ? <a href={href} className="text-blue-600 hover:underline">{value}</a> : value}
+                          </dd>
+                        </div>
                       ))}
-                    </div>
-                  </div>
-                )}
+                    </dl>
+                  </section>
 
-                {/* Actions */}
-                <div className="pt-6 mt-6 border-t border-slate-100 flex flex-col gap-3">
-                  <h4 className="text-sm font-semibold text-slate-900">Manage Lead</h4>
-                  <div className="flex gap-2">
-                    <Button variant="outline" className="w-full justify-start" onClick={() => handleStatusUpdate(selectedInquiry.id, selectedInquiry.source_table, 'contacted')}>
-                      <CheckCircle2 className="mr-2 h-4 w-4 text-emerald-500" /> Mark Contacted
-                    </Button>
-                    <Button variant="outline" className="w-full justify-start" onClick={() => handleStatusUpdate(selectedInquiry.id, selectedInquiry.source_table, 'archived')}>
-                      <Archive className="mr-2 h-4 w-4 text-slate-500" /> Archive Lead
-                    </Button>
-                  </div>
-                  {selectedInquiry.email && (
-                    <Button className="w-full" asChild>
-                      <a href={`mailto:${selectedInquiry.email}?subject=Re: Your Inquiry with TAG Advisors`}>
-                        <Mail className="mr-2 h-4 w-4" /> Send Email Reply
-                      </a>
-                    </Button>
+                  {selectedInquiry.message && (
+                    <section className="space-y-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Message</h4>
+                      <div className="bg-slate-50 border-l-2 border-amber-500 rounded-r-lg p-4 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed max-h-96 overflow-y-auto">
+                        {selectedInquiry.message}
+                      </div>
+                    </section>
                   )}
+
+                  {selectedInquiry.newsletters && selectedInquiry.newsletters.length > 0 && (
+                    <section className="space-y-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Requested subscriptions</h4>
+                      <div className="flex flex-wrap gap-2">
+                        {selectedInquiry.newsletters.map((n: string) => (
+                          <Badge key={n} variant="outline" className="bg-slate-50 text-slate-600">{n}</Badge>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  {selectedInquiry.source_url && (
+                    <p className="text-xs text-slate-500 break-all">
+                      Source page: <a href={selectedInquiry.source_url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">{selectedInquiry.source_url}</a>
+                    </p>
+                  )}
+
+                  <section className="space-y-2 pt-4 border-t border-slate-100">
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Manage lead</h4>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="outline" className="justify-start" onClick={() => handleStatusUpdate(selectedInquiry.id, selectedInquiry.source_table, 'contacted')}>
+                        <CheckCircle2 className="mr-2 h-4 w-4 text-emerald-500" /> Mark contacted
+                      </Button>
+                      <Button variant="outline" className="justify-start" onClick={() => handleStatusUpdate(selectedInquiry.id, selectedInquiry.source_table, 'archived')}>
+                        <Archive className="mr-2 h-4 w-4 text-slate-500" /> Archive
+                      </Button>
+                    </div>
+                    <Button variant="ghost" className="w-full justify-start text-rose-600 hover:text-rose-700 hover:bg-rose-50" onClick={async () => { await handleDelete(selectedInquiry.id, selectedInquiry.source_table); }}>
+                      <Trash2 className="mr-2 h-4 w-4" /> Delete inquiry
+                    </Button>
+                  </section>
                 </div>
-              </div>
               )}
             </>
           )}
