@@ -3,6 +3,7 @@
 import { requireAdmin } from '@/lib/auth/admin'
 import { createClient } from '@/lib/supabase/server'
 import { sendEmail } from '@/lib/email'
+import { newsletterUnsubscribeUrl, renderNewsletterEmail } from '@/lib/newsletter/email-template'
 import { getLocale } from '@/lib/get-locale'
 import { hasGroup, languageGroup, mergeGroups } from '@/lib/subscriber-groups'
 
@@ -26,7 +27,7 @@ export async function dispatchNewsletter(formData: FormData) {
   //    `categories` is stored as text[] or json)
   const { data: allActive, error: subError } = await supabase
     .from('subscribers')
-    .select('email, categories')
+    .select('email, categories, unsubscribe_token')
     .eq('status', 'active')
 
   if (subError) return { success: false, error: subError.message }
@@ -37,24 +38,30 @@ export async function dispatchNewsletter(formData: FormData) {
     return { success: false, error: groups.length ? `No active subscribers in: ${groups.join(', ')}.` : 'No active subscribers found.' }
   }
 
-  // 2. Format HTML payload
-  const htmlPayload = image_url 
-    ? `<div style="max-width: 600px; margin: 0 auto; font-family: sans-serif;">
-         <img src="${image_url}" alt="Newsletter Header" style="width: 100%; height: auto; border-radius: 8px; margin-bottom: 24px;" />
-         ${content}
-       </div>`
-    : `<div style="max-width: 600px; margin: 0 auto; font-family: sans-serif;">${content}</div>`
-
-  // 3. Dispatch Emails — one message per subscriber, addressed To: them.
-  // (A single BCC blast is often spam-filtered, and one bad address could
-  // fail the whole send without telling us who missed out.)
-  const emails = [...new Set(subscribers.map(sub => sub.email).filter(Boolean))]
+  // 2. Dispatch — one branded e-mail per subscriber, addressed To: them, each with their own
+  // unsubscribe link + RFC 8058 one-click headers (Gmail / Apple Mail show an "Unsubscribe" button).
+  // (A single BCC blast is often spam-filtered, and one bad address could fail the whole send.)
+  const byEmail = new Map<string, string | null>()
+  for (const sub of subscribers) {
+    const email = String(sub.email || '').trim().toLowerCase()
+    if (email && !byEmail.has(email)) byEmail.set(email, (sub as { unsubscribe_token?: string | null }).unsubscribe_token ?? null)
+  }
+  const emails = [...byEmail.keys()]
   const failed: string[] = []
   const queue = [...emails]
   await Promise.all(
     Array.from({ length: 3 }, async () => {
       for (let to = queue.shift(); to; to = queue.shift()) {
-        const res = await sendEmail({ to, subject, html: htmlPayload })
+        const token = byEmail.get(to)
+        const unsubscribeUrl = token ? newsletterUnsubscribeUrl(token) : null
+        const res = await sendEmail({
+          to,
+          subject,
+          html: renderNewsletterEmail({ subject, contentHtml: content, imageUrl: image_url, unsubscribeUrl, recipient: to }),
+          headers: unsubscribeUrl
+            ? { 'List-Unsubscribe': `<${unsubscribeUrl}>, <mailto:contact@taggroup.in?subject=Unsubscribe>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
+            : undefined,
+        })
         if (!res.success) failed.push(to)
       }
     })

@@ -4,7 +4,9 @@ import * as React from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Loader2, UserPlus, Tag, X, Search, Pencil, Trash2, Plus, Check } from 'lucide-react'
+import { Loader2, UserPlus, Tag, X, Search, Pencil, Trash2, Plus, Check, Download } from 'lucide-react'
+import { DateRangeFilter, inRange, selectBox, type DateRange } from '@/components/admin/date-range-filter'
+import { formatIst } from '@/lib/blog-schedule'
 import {
   addEmailsToGroup,
   addIdsToGroup,
@@ -12,6 +14,7 @@ import {
   removeFromGroup,
   renameGroup,
   setSubscribersStatus,
+  updateSubscriberEmail,
   type GroupSummary,
   type Subscriber,
 } from '@/actions/subscriber.actions'
@@ -29,7 +32,12 @@ export default function SubscribersClient({ initial }: { initial: Overview }) {
   const [data, setData] = React.useState<Overview>(initial)
   const [filter, setFilter] = React.useState<string>(ALL)
   const [query, setQuery] = React.useState('')
-  const [showInactive, setShowInactive] = React.useState(false)
+  const [statusFilter, setStatusFilter] = React.useState<'active' | 'unsubscribed' | 'all'>('active')
+  const showInactive = statusFilter !== 'active'
+  const [range, setRange] = React.useState<DateRange>({ from: '', to: '' })
+  const [rangeKey, setRangeKey] = React.useState(0)
+  const [sort, setSort] = React.useState('newest')
+  const [emailEdit, setEmailEdit] = React.useState<{ id: string; value: string } | null>(null)
   const [selected, setSelected] = React.useState<Set<string>>(new Set())
   const [busy, setBusy] = React.useState<string | null>(null)
   const [msg, setMsg] = React.useState<Msg>(initial.error ? { ok: false, text: initial.error } : null)
@@ -45,11 +53,34 @@ export default function SubscribersClient({ initial }: { initial: Overview }) {
 
   const groupNames = data.groups.map(g => g.name)
   const visible = data.subscribers.filter(s => {
-    if (!showInactive && s.status !== 'active') return false
+    if (statusFilter === 'active' && s.status !== 'active') return false
+    if (statusFilter === 'unsubscribed' && s.status === 'active') return false
     if (filter !== ALL && !s.groups.some(g => g.toLowerCase() === filter.toLowerCase())) return false
     if (query && !s.email.toLowerCase().includes(query.toLowerCase())) return false
+    if (!inRange(s.created_at, range)) return false
     return true
+  }).sort((a, b) => {
+    const t = (x: Subscriber) => (x.created_at ? +new Date(x.created_at) : 0)
+    if (sort === 'oldest') return t(a) - t(b)
+    if (sort === 'email_asc') return a.email.localeCompare(b.email)
+    if (sort === 'email_desc') return b.email.localeCompare(a.email)
+    return t(b) - t(a)
   })
+  const filtersActive = statusFilter !== 'active' || !!range.from || !!range.to || sort !== 'newest' || !!query
+  function clearFilters() {
+    setStatusFilter('active'); setRange({ from: '', to: '' }); setSort('newest'); setQuery(''); setRangeKey(k => k + 1)
+  }
+  function exportCsv() {
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
+    const lines = [['Email', 'Status', 'Groups', 'Joined (IST)'].join(','),
+      ...visible.map(s => [esc(s.email), s.status, esc(s.groups.join('; ')), esc(formatIst(s.created_at))].join(','))]
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `subscribers${filter !== ALL ? '-' + filter.replace(/\W+/g, '-').toLowerCase() : ''}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
   const allVisibleSelected = visible.length > 0 && visible.every(s => selected.has(s.id))
   const activeCount = data.subscribers.filter(s => s.status === 'active').length
   const pasteCount = parseEmailList(pasteEmails).length
@@ -207,9 +238,26 @@ export default function SubscribersClient({ initial }: { initial: Overview }) {
                 <Search className="h-4 w-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <Input placeholder="Search e-mail" value={query} onChange={e => setQuery(e.target.value)} className="pl-8 w-56 bg-white" />
               </div>
-              <label className="text-xs text-slate-500 flex items-center gap-1.5">
-                <input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} /> Show unsubscribed
-              </label>
+              <select aria-label="Status" value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)} className={selectBox}>
+                <option value="active">Active only</option>
+                <option value="unsubscribed">Unsubscribed only</option>
+                <option value="all">Active + unsubscribed</option>
+              </select>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <DateRangeFilter key={rangeKey} value={range} onChange={setRange} label="Joined" />
+              <select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)} className={selectBox}>
+                <option value="newest">Sort: newest first</option>
+                <option value="oldest">Sort: oldest first</option>
+                <option value="email_asc">Sort: e-mail A–Z</option>
+                <option value="email_desc">Sort: e-mail Z–A</option>
+              </select>
+              {filtersActive && (
+                <Button size="sm" variant="ghost" onClick={clearFilters} className="text-slate-600"><X className="h-3.5 w-3.5 mr-1" /> Clear filters</Button>
+              )}
+              <Button size="sm" variant="outline" onClick={exportCsv} disabled={visible.length === 0} className="ml-auto">
+                <Download className="h-3.5 w-3.5 mr-1.5" /> Export CSV ({visible.length})
+              </Button>
             </div>
 
             {selected.size === 0 ? (
@@ -259,8 +307,42 @@ export default function SubscribersClient({ initial }: { initial: Overview }) {
                   <tr key={s.id} className={`border-t border-slate-100 hover:bg-slate-50 ${selected.has(s.id) ? 'bg-amber-50/60' : ''}`}>
                     <td className="p-3"><input type="checkbox" checked={selected.has(s.id)} onChange={() => toggle(s.id)} aria-label={`Select ${s.email}`} /></td>
                     <td className="p-3">
-                      <span className={s.status === 'active' ? '' : 'text-slate-400 line-through'}>{s.email}</span>
-                      {s.status !== 'active' && <span className="ml-2 text-[10px] uppercase text-slate-400">{s.status}</span>}
+                      {emailEdit?.id === s.id ? (
+                        <form
+                          className="flex items-center gap-1"
+                          onSubmit={e => {
+                            e.preventDefault()
+                            run('row', () => updateSubscriberEmail(s.id, emailEdit.value)).then(ok => ok && setEmailEdit(null))
+                          }}
+                        >
+                          <input
+                            autoFocus
+                            type="email"
+                            value={emailEdit.value}
+                            onChange={e => setEmailEdit({ id: s.id, value: e.target.value })}
+                            onKeyDown={e => e.key === 'Escape' && setEmailEdit(null)}
+                            className="h-7 w-56 text-sm border border-amber-300 rounded px-2 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                          />
+                          <button type="submit" title="Save" disabled={!!busy} className="p-1 rounded text-green-600 hover:bg-green-50"><Check className="h-4 w-4" /></button>
+                          <button type="button" title="Cancel" onClick={() => setEmailEdit(null)} className="p-1 rounded text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+                        </form>
+                      ) : (
+                        <div className="group/email flex items-center gap-1.5">
+                          <span className={s.status === 'active' ? '' : 'text-slate-400 line-through'}>{s.email}</span>
+                          {s.status !== 'active' && <span className="text-[10px] uppercase text-slate-400">{s.status}</span>}
+                          <button title="Edit e-mail" onClick={() => setEmailEdit({ id: s.id, value: s.email })} className="p-1 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-50 opacity-0 group-hover/email:opacity-100 focus:opacity-100">
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            title={s.status === 'active' ? 'Unsubscribe' : 'Re-subscribe'}
+                            disabled={!!busy}
+                            onClick={() => (s.status !== 'active' || confirm(`Unsubscribe ${s.email}?`)) && run('row', () => setSubscribersStatus([s.id], s.status === 'active' ? 'unsubscribed' : 'active'))}
+                            className="text-[11px] px-1.5 py-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 opacity-0 group-hover/email:opacity-100 focus:opacity-100"
+                          >
+                            {s.status === 'active' ? 'Unsubscribe' : 'Re-subscribe'}
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td className="p-3">
                       <div className="flex flex-wrap gap-1">
@@ -322,7 +404,7 @@ export default function SubscribersClient({ initial }: { initial: Overview }) {
                         )}
                       </div>
                     </td>
-                    <td className="p-3 text-slate-500 hidden md:table-cell whitespace-nowrap">{s.created_at ? new Date(s.created_at).toLocaleDateString() : '—'}</td>
+                    <td className="p-3 text-slate-500 hidden md:table-cell whitespace-nowrap">{s.created_at ? formatIst(s.created_at) : '—'}</td>
                   </tr>
                 ))}
               </tbody>

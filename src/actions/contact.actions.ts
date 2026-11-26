@@ -100,3 +100,34 @@ export async function deleteInquiry(id: string, table: string) {
 
   return { success: true }
 }
+
+const LEAD_STATUSES = ['new', 'contacted', 'archived'] as const
+const EDITABLE_LEAD_FIELDS = ['name', 'email', 'phone', 'company', 'designation', 'service', 'message'] as const
+export type LeadEdit = Partial<Record<(typeof EDITABLE_LEAD_FIELDS)[number], string | null>> & { status?: string }
+
+/** Edit a contact inquiry (Super Admins only). Only the listed fields can change. */
+export async function updateInquiry(id: string, edit: LeadEdit) {
+  const auth = await requireAdmin('super_admin')
+  if ('error' in auth) return { success: false as const, error: auth.error }
+
+  const row: Record<string, string | null> = {}
+  for (const k of EDITABLE_LEAD_FIELDS) {
+    if (k in edit) {
+      const v = (edit[k] ?? '').toString().trim()
+      row[k] = v === '' ? null : v.slice(0, k === 'message' ? 20000 : 300)
+    }
+  }
+  if ('name' in edit && !row.name) return { success: false as const, error: 'Name cannot be empty.' }
+  if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) return { success: false as const, error: 'Enter a valid e-mail address.' }
+  if (row.email) row.email = row.email.toLowerCase()
+  if (edit.status !== undefined) {
+    if (!(LEAD_STATUSES as readonly string[]).includes(edit.status)) return { success: false as const, error: 'Unknown status.' }
+    row.status = edit.status
+  }
+  if (Object.keys(row).length === 0) return { success: false as const, error: 'Nothing to save.' }
+
+  const { data, error } = await auth.supabase.from('leads').update(row).eq('id', id).select('*').maybeSingle()
+  if (error) return { success: false as const, error: error.message }
+  if (!data) return { success: false as const, error: NO_PERMISSION }
+  return { success: true as const, data }
+}

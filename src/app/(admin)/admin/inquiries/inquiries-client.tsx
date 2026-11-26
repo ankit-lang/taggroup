@@ -5,49 +5,95 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, Mail, Phone, Building2, Calendar, Download, MoreHorizontal, LayoutGrid, List as ListIcon, CheckCircle2, Archive, Trash2, ArrowRight } from 'lucide-react';
+import { Search, Mail, Phone, Building2, Calendar, MoreHorizontal, LayoutGrid, List as ListIcon, CheckCircle2, Archive, Trash2, ArrowRight, Pencil, Loader2, X, Download } from 'lucide-react';
+import { DateRangeFilter, inRange, selectBox, type DateRange } from '@/components/admin/date-range-filter';
+import { formatIst } from '@/lib/blog-schedule';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
-import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 
-import { updateInquiryStatus, deleteInquiry } from '@/actions/contact.actions';
+import { updateInquiryStatus, deleteInquiry, updateInquiry, type LeadEdit } from '@/actions/contact.actions';
+
+/** Normalised status: new | contacted | archived. */
+function statusKey(status?: string | null) {
+  const s = (status || 'new').toLowerCase();
+  if (s === 'new' || s === 'pending') return 'new';
+  if (s === 'archived' || s === 'resolved') return 'archived';
+  return 'contacted';
+}
+
+const EDIT_FIELDS: { key: keyof LeadEdit; label: string; type?: string; textarea?: boolean }[] = [
+  { key: 'name', label: 'Name' },
+  { key: 'email', label: 'Email', type: 'email' },
+  { key: 'phone', label: 'Phone', type: 'tel' },
+  { key: 'company', label: 'Company' },
+  { key: 'designation', label: 'Designation' },
+  { key: 'service', label: 'Service / interest' },
+  { key: 'message', label: 'Message', textarea: true },
+];
 
 export default function InquiriesClient({ initialData }: { initialData: any[] }) {
   const [inquiries, setInquiries] = useState(initialData);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState('all'); // type
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [range, setRange] = useState<DateRange>({ from: '', to: '' });
   const [sort, setSort] = useState('newest');
   const [view, setView] = useState<'grid' | 'table'>('grid');
-  
+  const [rangeKey, setRangeKey] = useState(0); // remounts the date filter on "Clear"
+
   const [selectedInquiry, setSelectedInquiry] = useState<any | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<LeadEdit>({});
+  const [saving, setSaving] = useState(false);
 
   const filteredData = useMemo(() => {
     let data = [...inquiries];
 
     if (search) {
       const q = search.toLowerCase();
-      data = data.filter(i => 
-        (i.name && i.name.toLowerCase().includes(q)) || 
-        (i.email && i.email.toLowerCase().includes(q)) || 
-        (i.company && i.company.toLowerCase().includes(q))
+      data = data.filter(i =>
+        [i.name, i.email, i.phone, i.company, i.designation, i.service, i.message]
+          .some((v: string | null) => v && String(v).toLowerCase().includes(q))
       );
     }
+    if (filter !== 'all') data = data.filter(i => (i.type || 'contact') === filter);
+    if (statusFilter !== 'all') data = data.filter(i => statusKey(i.status) === statusFilter);
+    data = data.filter(i => inRange(i.created_at, range));
 
-    if (filter !== 'all') {
-      if (filter === 'unread') data = data.filter(i => i.status === 'new' || i.status === 'pending' || !i.status);
-      else if (filter === 'contact') data = data.filter(i => i.type === 'contact');
-      else if (filter === 'newsletter') data = data.filter(i => i.type === 'newsletter');
-      else if (filter === 'chatbot') data = data.filter(i => i.type === 'chatbot');
-      else if (filter === 'archived') data = data.filter(i => i.status === 'archived' || i.status === 'resolved');
-    }
-
-    if (sort === 'oldest') {
-      data.reverse();
-    }
+    const byText = (k: string) => (a: any, b: any) => String(a[k] || '').localeCompare(String(b[k] || ''), undefined, { sensitivity: 'base' });
+    const byDate = (a: any, b: any) => +new Date(a.created_at) - +new Date(b.created_at);
+    if (sort === 'newest') data.sort((a, b) => byDate(b, a));
+    else if (sort === 'oldest') data.sort(byDate);
+    else if (sort === 'name_asc') data.sort(byText('name'));
+    else if (sort === 'name_desc') data.sort((a, b) => byText('name')(b, a));
+    else if (sort === 'company_asc') data.sort((a, b) => (!a.company ? 1 : !b.company ? -1 : byText('company')(a, b)));
 
     return data;
-  }, [inquiries, search, filter, sort]);
+  }, [inquiries, search, filter, statusFilter, range, sort]);
+
+  const typeCount = (t: string) => t === 'all' ? inquiries.length : inquiries.filter((i: any) => (i.type || 'contact') === t).length;
+  const filtersActive = !!search || filter !== 'all' || statusFilter !== 'all' || !!range.from || !!range.to || sort !== 'newest';
+  const clearFilters = () => { setSearch(''); setFilter('all'); setStatusFilter('all'); setRange({ from: '', to: '' }); setSort('newest'); setRangeKey(k => k + 1); };
+
+  const openInquiry = (inquiry: any, edit = false) => {
+    setSelectedInquiry(inquiry);
+    setEditing(edit);
+    setDraft(Object.fromEntries([...EDIT_FIELDS.map(f => [f.key, inquiry[f.key] ?? '']), ['status', statusKey(inquiry.status)]]));
+  };
+
+  const saveEdit = async () => {
+    if (!selectedInquiry) return;
+    setSaving(true);
+    const res = await updateInquiry(selectedInquiry.id, draft);
+    setSaving(false);
+    if (!res.success) { toast.error(res.error); return; }
+    const updated = { ...selectedInquiry, ...res.data };
+    setInquiries(prev => prev.map(i => i.id === updated.id && i.source_table === updated.source_table ? updated : i));
+    setSelectedInquiry(updated);
+    setEditing(false);
+    toast.success('Inquiry updated');
+  };
 
   const handleStatusUpdate = async (id: string, sourceTable: string, newStatus: string) => {
     try {
@@ -84,27 +130,28 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
   };
 
   const exportCSV = () => {
-    const headers = ['Type', 'Name', 'Email', 'Phone', 'Company', 'Status', 'Date'];
-    const csvContent = [
-      headers.join(','),
-      ...filteredData.map(i => [
-        i.type || 'lead',
-        `"${i.name || ''}"`,
-        i.email || '',
-        i.phone || '',
-        `"${i.company || ''}"`,
-        i.status || 'new',
-        new Date(i.created_at).toLocaleDateString()
-      ].join(','))
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const STATUS_LABEL: Record<string, string> = { new: 'New / Unread', contacted: 'In Progress', archived: 'Archived' };
+    const TYPE_LABEL: Record<string, string> = { contact: 'Contact Form', enquiry: 'Enquiry', newsletter: 'Newsletter', chatbot: 'AI Chatbot' };
+    const headers = ['Date (IST)', 'Type', 'Status', 'Name', 'Email', 'Phone', 'Company', 'Designation', 'Service', 'Newsletters', 'Message', 'Source page'];
+    const rows = filteredData.map((i: any) => [
+      formatIst(i.created_at, { withTime: true }),
+      TYPE_LABEL[i.type] || i.type || 'Contact Form',
+      STATUS_LABEL[statusKey(i.status)],
+      i.name, i.email, i.phone, i.company, i.designation, i.service,
+      Array.isArray(i.newsletters) ? i.newsletters.join('; ') : '',
+      i.message, i.source_url,
+    ].map(esc).join(','));
+    // BOM so Excel opens UTF-8 (₹, accents, Korean) correctly.
+    const blob = new Blob(['\ufeff' + [headers.join(','), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.setAttribute('download', 'inquiries_export.csv');
+    link.download = `tag-inquiries-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(link.href);
+    toast.success(`Exported ${rows.length} inquir${rows.length === 1 ? 'y' : 'ies'}`);
   };
 
   const getStatusBadge = (status: string) => {
@@ -128,43 +175,64 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">Contact Inquiries</h1>
           <p className="text-slate-500 mt-2">Manage and view all incoming leads, newsletters, and contact submissions.</p>
         </div>
-        <div className="flex gap-2">
-          {/* Export CSV button removed */}
-        </div>
+        <Button variant="outline" onClick={exportCSV} disabled={filteredData.length === 0}>
+          <Download className="h-4 w-4 mr-2" /> Export CSV ({filteredData.length})
+        </Button>
       </div>
 
       {/* Toolbar */}
-      <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6 p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
-        <div className="flex flex-wrap gap-2">
-          <Button variant={filter === 'all' ? 'default' : 'ghost'} onClick={() => setFilter('all')} className={filter !== 'all' ? 'text-slate-600' : ''}>All ({inquiries.length})</Button>
-          <Button variant={filter === 'unread' ? 'default' : 'ghost'} onClick={() => setFilter('unread')} className={filter !== 'unread' ? 'text-slate-600' : ''}>Unread</Button>
-          <Button variant={filter === 'contact' ? 'default' : 'ghost'} onClick={() => setFilter('contact')} className={filter !== 'contact' ? 'text-slate-600' : ''}>Contact Forms</Button>
-          <Button variant={filter === 'newsletter' ? 'default' : 'ghost'} onClick={() => setFilter('newsletter')} className={filter !== 'newsletter' ? 'text-slate-600' : ''}>Newsletters</Button>
-          <Button variant={filter === 'chatbot' ? 'default' : 'ghost'} onClick={() => setFilter('chatbot')} className={filter !== 'chatbot' ? 'text-slate-600' : ''}>Chatbot</Button>
-          <Button variant={filter === 'archived' ? 'default' : 'ghost'} onClick={() => setFilter('archived')} className={filter !== 'archived' ? 'text-slate-600' : ''}>Archived</Button>
+      <div className="mb-6 p-4 bg-white rounded-xl border border-slate-200 shadow-sm space-y-3">
+        <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+          <div className="flex flex-wrap gap-2">
+            {[['all', 'All'], ['contact', 'Contact Forms'], ['newsletter', 'Newsletters'], ['chatbot', 'Chatbot']].map(([key, label]) => (
+              <Button key={key} variant={filter === key ? 'default' : 'ghost'} onClick={() => setFilter(key)} className={filter !== key ? 'text-slate-600' : ''}>
+                {label} ({typeCount(key)})
+              </Button>
+            ))}
+          </div>
+          <div className="flex gap-3 w-full md:w-auto">
+            <div className="relative w-full md:w-64">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+              <Input
+                type="text"
+                placeholder="Search name, email, phone, company…"
+                className="pl-9 bg-slate-50 border-slate-200"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </div>
+            <div className="flex bg-slate-100 rounded-md p-1 border border-slate-200">
+              <Button variant="ghost" size="sm" className={`px-2 py-1 h-8 ${view === 'grid' ? 'bg-white shadow-sm' : ''}`} onClick={() => setView('grid')} title="Cards">
+                <LayoutGrid className="h-4 w-4" />
+              </Button>
+              <Button variant="ghost" size="sm" className={`px-2 py-1 h-8 ${view === 'table' ? 'bg-white shadow-sm' : ''}`} onClick={() => setView('table')} title="Table">
+                <ListIcon className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
         </div>
-        <div className="flex gap-3 w-full md:w-auto">
-          <div className="relative w-full md:w-64">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-            <Input 
-              type="text" 
-              placeholder="Search leads..." 
-              className="pl-9 bg-slate-50 border-slate-200" 
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-          </div>
-          <Button variant="outline" size="icon" onClick={() => setSort(sort === 'newest' ? 'oldest' : 'newest')} title="Sort Date">
-            <Calendar className="h-4 w-4 text-slate-600" />
-          </Button>
-          <div className="flex bg-slate-100 rounded-md p-1 border border-slate-200">
-            <Button variant="ghost" size="sm" className={`px-2 py-1 h-8 ${view === 'grid' ? 'bg-white shadow-sm' : ''}`} onClick={() => setView('grid')}>
-              <LayoutGrid className="h-4 w-4" />
-            </Button>
-            <Button variant="ghost" size="sm" className={`px-2 py-1 h-8 ${view === 'table' ? 'bg-white shadow-sm' : ''}`} onClick={() => setView('table')}>
-              <ListIcon className="h-4 w-4" />
-            </Button>
-          </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+          <select aria-label="Status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className={selectBox}>
+            <option value="all">Status: all</option>
+            <option value="new">New / Unread</option>
+            <option value="contacted">In Progress</option>
+            <option value="archived">Archived</option>
+          </select>
+          <DateRangeFilter key={rangeKey} value={range} onChange={setRange} label="Date" />
+          <select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)} className={selectBox}>
+            <option value="newest">Sort: newest first</option>
+            <option value="oldest">Sort: oldest first</option>
+            <option value="name_asc">Sort: name A–Z</option>
+            <option value="name_desc">Sort: name Z–A</option>
+            <option value="company_asc">Sort: company A–Z</option>
+          </select>
+          <span className="ml-auto text-sm text-slate-500">
+            Showing <strong className="text-slate-800">{filteredData.length}</strong> of {inquiries.length}
+          </span>
+          {filtersActive && (
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="text-slate-600"><X className="h-3.5 w-3.5 mr-1" /> Clear filters</Button>
+          )}
         </div>
       </div>
 
@@ -177,7 +245,7 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
       ) : view === 'grid' ? (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {filteredData.map((inquiry: any) => (
-            <Card key={`${inquiry.source_table}-${inquiry.id}`} className="bg-white border border-slate-200 hover:border-amber-400/60 shadow-sm hover:shadow-md transition-all rounded-xl overflow-hidden cursor-pointer flex flex-col" onClick={() => setSelectedInquiry(inquiry)}>
+            <Card key={`${inquiry.source_table}-${inquiry.id}`} className="bg-white border border-slate-200 hover:border-amber-400/60 shadow-sm hover:shadow-md transition-all rounded-xl overflow-hidden cursor-pointer flex flex-col" onClick={() => openInquiry(inquiry)}>
               <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-start justify-between">
                 <div className="flex gap-3 items-center">
                   <div className="h-10 w-10 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center font-bold text-sm">
@@ -188,7 +256,7 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
                     <div className="flex items-center gap-2 mt-1">
                       <span className="text-xs text-slate-400 flex items-center gap-1">
                         <Calendar className="h-3 w-3" />
-                        {new Date(inquiry.created_at).toLocaleDateString()}
+                        {formatIst(inquiry.created_at)}
                       </span>
                     </div>
                   </div>
@@ -250,6 +318,9 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
                       <MoreHorizontal className="h-4 w-4" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" style={{ background: '#fff', border: '1px solid #e4e8ee', color: '#1a2332' }}>
+                      <DropdownMenuItem onClick={() => openInquiry(inquiry, true)}>
+                        <Pencil className="h-4 w-4 mr-2" /> Edit
+                      </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => handleStatusUpdate(inquiry.id, inquiry.source_table, 'archived')}>
                         <Archive className="h-4 w-4 mr-2" /> Archive
                       </DropdownMenuItem>
@@ -278,18 +349,19 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredData.map((inquiry: any) => (
-                <tr key={`${inquiry.source_table}-${inquiry.id}`} className="hover:bg-slate-50 cursor-pointer" onClick={() => setSelectedInquiry(inquiry)}>
+                <tr key={`${inquiry.source_table}-${inquiry.id}`} className="hover:bg-slate-50 cursor-pointer" onClick={() => openInquiry(inquiry)}>
                   <td className="px-4 py-3">{getStatusBadge(inquiry.status)}</td>
                   <td className="px-4 py-3 font-medium text-slate-900">{inquiry.name} <br/><span className="text-xs font-normal text-slate-500">{getTypeBadge(inquiry.type)}</span></td>
                   <td className="px-4 py-3 text-slate-600">{inquiry.email}<br/>{inquiry.phone}</td>
                   <td className="px-4 py-3 text-slate-600">{inquiry.company}</td>
-                  <td className="px-4 py-3 text-slate-500">{new Date(inquiry.created_at).toLocaleDateString()}</td>
+                  <td className="px-4 py-3 text-slate-500">{formatIst(inquiry.created_at)}</td>
                   <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                     <DropdownMenu>
                       <DropdownMenuTrigger className="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 cursor-pointer">
                         <MoreHorizontal className="h-4 w-4" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" style={{ background: '#fff', border: '1px solid #e4e8ee', color: '#1a2332' }}>
+                        <DropdownMenuItem onClick={() => openInquiry(inquiry, true)}>Edit</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleStatusUpdate(inquiry.id, inquiry.source_table, 'contacted')}>Mark as Read</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleStatusUpdate(inquiry.id, inquiry.source_table, 'archived')}>Archive</DropdownMenuItem>
                         <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(inquiry.id, inquiry.source_table)}>Delete</DropdownMenuItem>
@@ -304,7 +376,7 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
       )}
 
       {/* Slide-Over Sheet */}
-      <Sheet open={!!selectedInquiry} onOpenChange={(open) => !open && setSelectedInquiry(null)}>
+      <Sheet open={!!selectedInquiry} onOpenChange={(open) => { if (!open) { setSelectedInquiry(null); setEditing(false); } }}>
         <SheetContent className="sm:max-w-md w-full overflow-y-auto" style={{ background: '#fff', borderColor: '#e4e8ee', color: '#1a2332' }}>
           {selectedInquiry && (
             <>
@@ -313,12 +385,58 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
                   {getTypeBadge(selectedInquiry.type)}
                   {getStatusBadge(selectedInquiry.status)}
                 </div>
-                <SheetTitle className="text-2xl text-slate-900">{selectedInquiry.name}</SheetTitle>
+                <div className="flex items-start justify-between gap-3">
+                  <SheetTitle className="text-2xl text-slate-900">{selectedInquiry.name}</SheetTitle>
+                  {!editing && (
+                    <Button variant="outline" size="sm" onClick={() => openInquiry(selectedInquiry, true)} className="shrink-0">
+                      <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
+                    </Button>
+                  )}
+                </div>
                 <SheetDescription>
-                  Submitted on {new Date(selectedInquiry.created_at).toLocaleString()}
+                  Submitted on {formatIst(selectedInquiry.created_at, { withTime: true })}
                 </SheetDescription>
               </SheetHeader>
 
+              {editing ? (
+                <form className="space-y-4" onSubmit={e => { e.preventDefault(); saveEdit(); }}>
+                  {EDIT_FIELDS.map(f => (
+                    <div key={f.key} className="space-y-1.5">
+                      <label className="text-sm font-medium text-slate-700">{f.label}</label>
+                      {f.textarea ? (
+                        <textarea
+                          rows={6}
+                          value={(draft[f.key] as string) ?? ''}
+                          onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
+                          className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      ) : (
+                        <Input
+                          type={f.type || 'text'}
+                          required={f.key === 'name'}
+                          value={(draft[f.key] as string) ?? ''}
+                          onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
+                          className="bg-white"
+                        />
+                      )}
+                    </div>
+                  ))}
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium text-slate-700">Status</label>
+                    <select value={draft.status} onChange={e => setDraft(d => ({ ...d, status: e.target.value }))} className={`${selectBox} w-full`}>
+                      <option value="new">New / Unread</option>
+                      <option value="contacted">In Progress</option>
+                      <option value="archived">Archived</option>
+                    </select>
+                  </div>
+                  <div className="flex gap-2 pt-2">
+                    <Button type="submit" disabled={saving} className="bg-amber-500 hover:bg-amber-600 text-white">
+                      {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />} Save changes
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => setEditing(false)} disabled={saving}>Cancel</Button>
+                  </div>
+                </form>
+              ) : (
               <div className="space-y-6">
                 
                 {/* Contact Details Grid */}
@@ -345,6 +463,18 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
                         <Building2 className="h-4 w-4" /> <span className="text-sm font-medium">Company</span>
                       </div>
                       <span className="text-sm font-medium text-slate-900">{selectedInquiry.company}</span>
+                    </div>
+                  )}
+                  {selectedInquiry.designation && (
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-sm font-medium text-slate-600">Designation</span>
+                      <span className="text-sm text-slate-900 text-right">{selectedInquiry.designation}</span>
+                    </div>
+                  )}
+                  {selectedInquiry.service && (
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-sm font-medium text-slate-600">Service</span>
+                      <span className="text-sm text-slate-900 text-right">{selectedInquiry.service}</span>
                     </div>
                   )}
                 </div>
@@ -391,6 +521,7 @@ export default function InquiriesClient({ initialData }: { initialData: any[] })
                   )}
                 </div>
               </div>
+              )}
             </>
           )}
         </SheetContent>

@@ -188,3 +188,20 @@ export async function renameGroup(oldName: string, newName: string): Promise<Res
   done()
   return { success: true, message: to ? `Renamed “${from}” to “${to}” for ${n} subscriber(s).` : `Deleted group “${from}” (${n} subscriber(s) kept, just untagged).` }
 }
+
+/** Change a subscriber's e-mail address (Super Admins only). */
+export async function updateSubscriberEmail(id: string, emailInput: string): Promise<Result> {
+  const { supabase, error } = await requireStaff()
+  if (error) return { success: false, error }
+  const email = emailInput.trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { success: false, error: 'Enter a valid e-mail address.' }
+
+  const { data: clash } = await supabase.from('subscribers').select('id').eq('email', email).neq('id', id).maybeSingle()
+  if (clash) return { success: false, error: `${email} is already a subscriber.` }
+
+  const { data, error: dbError } = await supabase.from('subscribers').update({ email }).eq('id', id).select('id')
+  if (dbError) return { success: false, error: dbError.message }
+  if (!data?.length) return { success: false, error: PERMISSION_ERROR }
+  done()
+  return { success: true, message: `E-mail changed to ${email}.` }
+}
