@@ -228,8 +228,29 @@ export const locales = {
     workspace_gallery: {
       eyebrow: "Our Workspace",
       title: "Inside TAG Gurgaon",
-      desc: "Experience our dynamic work environment designed for collaboration, innovation, and growth.",
-      alt: "Gurgaon Office"
+      desc: "Two offices in Gurugram, built for focused advisory work, client meetings and collaboration.",
+      alt: "Gurgaon Office",
+      photos: "photos",
+      video: "video",
+      directions: "Get directions",
+      view: "View",
+      close: "Close",
+      prev: "Previous",
+      next: "Next",
+      offices: {
+        emaar: {
+          tab: "Emaar Digital Greens",
+          tag: "Corporate Office",
+          name: "Emaar Digital Greens",
+          addr: "1808, Tower B, Emaar Digital Greens, Golf Course Extn, Sector 61, Gurgaon, Haryana 122098"
+        },
+        sector15: {
+          tab: "Sector 15",
+          tag: "Head Office",
+          name: "Sector 15, Gurugram",
+          addr: "745-P, Sector 15, Gurugram, Haryana 122001"
+        }
+      }
     },
     about: {
       "hero_eyebrow": "About the firm",
@@ -2227,8 +2248,29 @@ contact_page: {
     workspace_gallery: {
       eyebrow: "업무 공간",
       title: "TAG 구르가온 오피스 둘러보기",
-      desc: "협업, 혁신 및 성장을 위해 설계된 역동적인 업무 환경을 경험해 보세요.",
-      alt: "구르가온 오피스"
+      desc: "집중적인 자문 업무, 고객 미팅과 협업을 위해 마련된 구루그람의 두 오피스.",
+      alt: "구르가온 오피스",
+      photos: "사진",
+      video: "영상",
+      directions: "길찾기",
+      view: "보기",
+      close: "닫기",
+      prev: "이전",
+      next: "다음",
+      offices: {
+        emaar: {
+          tab: "Emaar Digital Greens",
+          tag: "본사",
+          name: "Emaar Digital Greens",
+          addr: "하리아나 122098 구르가온, 섹터 61, 골프 코스 익스텐션, Emaar Digital Greens, 타워 B, 1808호"
+        },
+        sector15: {
+          tab: "섹터 15",
+          tag: "본점",
+          name: "구루그람 섹터 15",
+          addr: "하리아나 122001 구루그람, 섹터 15, 745-P"
+        }
+      }
     },
     about: {
       "hero_eyebrow": "회사 소개",
