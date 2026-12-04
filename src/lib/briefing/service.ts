@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendEmail } from '@/lib/email'
-import { renderBriefingEmail, siteUrl } from './email-template'
+import { briefingEmailAttachments, renderBriefingEmail, siteUrl } from './email-template'
 import { Briefing, BriefingRow, BriefingSchema, BriefingStatus, briefingTitle } from './schema'
 
 /** Public URL path of a briefing. */
@@ -14,7 +14,7 @@ export function todayIST() {
 }
 
 /** Next sequential reference, e.g. TAG/DB/2026/063 after TAG/DB/2026/062. */
-export async function nextRef(supabase: SupabaseClient, date: string) {
+export async function nextRef(supabase: SupabaseClient, date: string, floor?: string | null) {
   const year = date.slice(0, 4)
   const prefix = `TAG/DB/${year}/`
   const { data } = await supabase
@@ -23,7 +23,10 @@ export async function nextRef(supabase: SupabaseClient, date: string) {
     .like('ref', `${prefix}%`)
     .order('ref', { ascending: false })
     .limit(1)
-  const last = data?.[0]?.ref ? parseInt(String(data[0].ref).slice(prefix.length), 10) : 0
+  let last = data?.[0]?.ref ? parseInt(String(data[0].ref).slice(prefix.length), 10) : 0
+  if (!Number.isFinite(last)) last = 0
+  // Issues sent outside the website (e.g. the client's old ChatGPT task) aren't in the DB: never go below that number.
+  if (floor?.startsWith(prefix)) last = Math.max(last, parseInt(floor.slice(prefix.length), 10) || 0)
   return `${prefix}${String((Number.isFinite(last) ? last : 0) + 1).padStart(3, '0')}`
 }
 
@@ -41,7 +44,7 @@ export async function saveBriefing(
         slug: content.date,
         ref: content.ref,
         briefing_date: content.date,
-        title: briefingTitle(content.date),
+        title: briefingTitle(content.date, content.edition),
         content,
         status: opts.status,
         source: opts.source,
@@ -86,7 +89,8 @@ export async function sendBriefing(supabase: SupabaseClient, row: BriefingRow, o
       const res = await sendEmail({
         to: sub.email,
         subject: row.title,
-        html: renderBriefingEmail(row.content, { webUrl, unsubscribeUrl }),
+        html: renderBriefingEmail(row.content, { webUrl, unsubscribeUrl, images: 'cid' }),
+        attachments: briefingEmailAttachments(row.content),
         headers: unsubscribeUrl
           ? { 'List-Unsubscribe': `<${unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
           : undefined,

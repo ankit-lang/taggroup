@@ -33,11 +33,13 @@ export function BriefingArticle({ briefing }: { briefing: Briefing }) {
                   {item.body.split(/\n{2,}/).map((p, i) => (
                     <p key={i}>{p}</p>
                   ))}
-                  <p>
-                    <strong>Why It Matters:</strong> {item.why_it_matters}
-                  </p>
+                  {item.why_it_matters && (
+                    <p>
+                      <strong>Why It Matters:</strong> {item.why_it_matters}
+                    </p>
+                  )}
                   <div className="brf-action">
-                    <strong>TAG Action Point:</strong> {item.action_point}
+                    <strong>{briefing.edition ? 'Action Point' : 'TAG Action Point'}:</strong> {item.action_point}
                   </div>
                   <p className="brf-source">
                     Source:{' '}
@@ -56,12 +58,14 @@ export function BriefingArticle({ briefing }: { briefing: Briefing }) {
         </section>
       ))}
 
-      <section className="brf-key">
-        <h3>Key Business Considerations</h3>
-        {briefing.key_considerations.split(/\n{2,}/).map((p, i) => (
-          <p key={i}>{p}</p>
-        ))}
-      </section>
+      {briefing.key_considerations && (
+        <section className="brf-key">
+          <h3>Key Business Considerations</h3>
+          {briefing.key_considerations.split(/\n{2,}/).map((p, i) => (
+            <p key={i}>{p}</p>
+          ))}
+        </section>
+      )}
 
       <p className="brf-disclaimer">
         This briefing is prepared from publicly available information for general client knowledge and benefit. It does not

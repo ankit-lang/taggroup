@@ -36,12 +36,15 @@ export async function sendEmail({
   html,
   bcc,
   headers,
+  attachments,
 }: {
   to: string | string[]
   subject: string
   html: string
   bcc?: string[]
   headers?: Record<string, string>
+  /** e.g. inline images: { filename, content: Buffer, contentType, cid } referenced as <img src="cid:…"> */
+  attachments?: { filename: string; content: Buffer; contentType: string; cid?: string }[]
 }) {
   try {
     // Some strict SMTP servers reject emails with 'bare CR' (\r without \n)
@@ -58,6 +61,7 @@ export async function sendEmail({
       replyTo: process.env.REPLY_TO_EMAIL || 'contact@taggroup.in',
       ...(bcc?.length ? { bcc: bcc.join(', ') } : {}),
       ...(headers ? { headers } : {}),
+      ...(attachments?.length ? { attachments: attachments.map(a => ({ ...a, contentDisposition: 'inline' as const })) } : {}),
     })
     return { success: true, info }
   } catch (error) {

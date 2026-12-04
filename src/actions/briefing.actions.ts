@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { BriefingRow } from '@/lib/briefing/schema'
 import { parseLlmBriefing } from '@/lib/briefing/llm-format'
 import { briefingPath, nextRef, saveBriefing, sendBriefing } from '@/lib/briefing/service'
-import { renderBriefingEmail, siteUrl } from '@/lib/briefing/email-template'
+import { briefingEmailAttachments, renderBriefingEmail, siteUrl } from '@/lib/briefing/email-template'
 import { sendEmail } from '@/lib/email'
 import { BUNDLED_BRIEFINGS } from '@/data/briefings'
 
@@ -134,7 +134,8 @@ export async function sendTestBriefing(id: string, to: string): Promise<Result> 
   const res = await sendEmail({
     to,
     subject: `[TEST] ${row.title}`,
-    html: renderBriefingEmail(row.content, { webUrl: `${siteUrl()}${briefingPath(row.slug)}`, unsubscribeUrl: null }),
+    html: renderBriefingEmail(row.content, { webUrl: `${siteUrl()}${briefingPath(row.slug)}`, unsubscribeUrl: null, images: 'cid' }),
+    attachments: briefingEmailAttachments(row.content),
   })
   return res.success ? { success: true, message: `Test sent to ${to}.` } : { success: false, error: 'Failed to send test e-mail.' }
 }
