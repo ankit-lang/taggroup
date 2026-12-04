@@ -125,6 +125,7 @@ export async function POST(request: Request) {
       .select('action, created_at')
       .eq('entity_type', 'newsletters')
       .eq('actor_email', FORWARDER)
+      .eq('details->>mode', 'live') // test sends never block the real one
       .or(`entity_id.in.(${ids}),entity_title.in.(${ids})`)
       .neq('action', 'send failed')
       .limit(1)
