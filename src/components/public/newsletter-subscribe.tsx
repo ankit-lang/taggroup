@@ -6,26 +6,23 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Loader2, Mail } from 'lucide-react'
 import { subscribeNewsletter } from '@/actions/newsletter.actions'
-
-const CATEGORIES = [
-  'Direct Tax', 'Indirect Tax', 'International Tax', 'M&A', 'Startup Ecosystem', 'Regulatory Updates', 'Geopolitics'
-]
+import { NEWSLETTERS, NEWSLETTER_KEYS, type NewsletterKey } from '@/lib/newsletters'
 
 export function NewsletterSubscribe() {
   const [email, setEmail] = React.useState('')
-  const [selectedCategories, setSelectedCategories] = React.useState<string[]>([])
+  const [selected, setSelected] = React.useState<NewsletterKey[]>([])
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [result, setResult] = React.useState<{ success?: boolean; message?: string } | null>(null)
 
-  const toggleCategory = (cat: string) => {
-    setSelectedCategories(prev => 
-      prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat]
-    )
-  }
+  const toggle = (key: NewsletterKey) => setSelected(prev => (prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]))
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!email) return
+    if (!selected.length) {
+      setResult({ success: false, message: 'Please choose at least one newsletter.' })
+      return
+    }
 
     setIsSubmitting(true)
     setResult(null)
@@ -33,13 +30,13 @@ export function NewsletterSubscribe() {
     try {
       const formData = new FormData()
       formData.append('email', email)
-      formData.append('categories', JSON.stringify(selectedCategories))
+      formData.append('newsletters', JSON.stringify(selected))
       
       const res = await subscribeNewsletter(formData)
       setResult(res)
       if (res.success) {
         setEmail('')
-        setSelectedCategories([])
+        setSelected([])
       }
     } catch (error: any) {
       setResult({ success: false, message: error?.message || 'An unexpected error occurred.' })
@@ -56,7 +53,7 @@ export function NewsletterSubscribe() {
         </div>
         <CardTitle className="text-3xl font-bold">Subscribe to TAG Insights</CardTitle>
         <CardDescription className="text-lg">
-          Stay updated with the latest in tax, M&A, startups, and regulatory updates.
+          Two newsletters for decision-makers — subscribe to one or both.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -76,24 +73,22 @@ export function NewsletterSubscribe() {
           </div>
 
           <div className="pt-4 border-t border-white/10">
-            <p className="text-sm font-medium mb-4 text-muted-foreground">Select your areas of interest:</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              {CATEGORIES.map(cat => (
-                <div key={cat} className="flex items-center space-x-2">
-                  <input 
+            <p className="text-sm font-medium mb-4 text-muted-foreground">Choose your newsletters:</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {NEWSLETTER_KEYS.map(key => (
+                <label key={key} htmlFor={`nl-${key}`} className="flex items-start gap-3 cursor-pointer">
+                  <input
                     type="checkbox"
-                    id={`cat-${cat}`} 
-                    checked={selectedCategories.includes(cat)}
-                    onChange={() => toggleCategory(cat)}
-                    className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary accent-primary"
+                    id={`nl-${key}`}
+                    checked={selected.includes(key)}
+                    onChange={() => toggle(key)}
+                    className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary accent-primary"
                   />
-                  <label 
-                    htmlFor={`cat-${cat}`}
-                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                  >
-                    {cat}
-                  </label>
-                </div>
+                  <span>
+                    <span className="block text-sm font-semibold">{NEWSLETTERS[key].name} <span className="font-normal text-muted-foreground">· {NEWSLETTERS[key].day}</span></span>
+                    <span className="block text-sm text-muted-foreground">{NEWSLETTERS[key].description}</span>
+                  </span>
+                </label>
               ))}
             </div>
           </div>

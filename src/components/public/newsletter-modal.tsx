@@ -15,6 +15,11 @@ export function NewsletterModal() {
     
     const formData = new FormData(e.currentTarget)
     const newsletters = formData.getAll('newsletter') as string[]
+    if (newsletters.length === 0) {
+      toast.error(t('newsletter.pick_one'))
+      setIsSubmitting(false)
+      return
+    }
     
     const data = {
       type: 'newsletter',
@@ -73,10 +78,8 @@ export function NewsletterModal() {
           </div>
           <fieldset className="nl-choices" disabled={isSubmitting}>
             <legend>{t('newsletter.which')}</legend>
-            <label className="nl-c"><input type="checkbox" name="newsletter" value="Tax &amp; TP Fortnightly" /><span><strong>{t('newsletter.choices.tax')}</strong><em>{t('newsletter.choices.tax_f')}</em></span></label>
-            <label className="nl-c"><input type="checkbox" name="newsletter" value="Startup Fortnightly" /><span><strong>{t('newsletter.choices.startup')}</strong><em>{t('newsletter.choices.startup_f')}</em></span></label>
-            <label className="nl-c"><input type="checkbox" name="newsletter" value="Case Law Weekly" /><span><strong>{t('newsletter.choices.case')}</strong><em>{t('newsletter.choices.case_f')}</em></span></label>
-            <label className="nl-c"><input type="checkbox" name="newsletter" value="The Weekly Brief" /><span><strong>{t('newsletter.choices.brief')}</strong><em>{t('newsletter.choices.brief_f')}</em></span></label>
+            <label className="nl-c"><input type="checkbox" name="newsletter" value="capital_growth" /><span><strong>{t('newsletter.choices.cg')}</strong><em>{t('newsletter.choices.cg_f')}</em><small style={{ display: 'block', marginTop: '2px', opacity: 0.8 }}>{t('newsletter.choices.cg_d')}</small></span></label>
+            <label className="nl-c"><input type="checkbox" name="newsletter" value="tax_finance" /><span><strong>{t('newsletter.choices.tf')}</strong><em>{t('newsletter.choices.tf_f')}</em><small style={{ display: 'block', marginTop: '2px', opacity: 0.8 }}>{t('newsletter.choices.tf_d')}</small></span></label>
           </fieldset>
           <label className="nl-consent"><input type="checkbox" name="consent" value="yes" required disabled={isSubmitting} /> <span>{t('newsletter.consent')}</span></label>
           <button className="btn btn-primary" type="submit" disabled={isSubmitting} style={{ marginTop: '18px', width: '100%', justifyContent: 'center' }}>

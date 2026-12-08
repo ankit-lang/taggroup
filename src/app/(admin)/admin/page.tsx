@@ -58,7 +58,10 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   const supabase = await createClient()
 
   const { count: blogCount } = await supabase.from('blogs').select('*', { count: 'exact', head: true });
-  const { count: subCount } = await supabase.from('subscribers').select('*', { count: 'exact', head: true });
+  // Active subscribers per newsletter list (people can be on both, so the lists are shown separately).
+  const listCount = async (newsletter: string) =>
+    (await supabase.from('newsletter_subscribers').select('id', { count: 'exact', head: true }).eq('newsletter', newsletter).eq('status', 'active')).count ?? 0;
+  const [cgCount, tfCount] = await Promise.all([listCount('capital_growth'), listCount('tax_finance')]);
   const { count: leadCount } = await supabase.from('leads').select('*', { count: 'exact', head: true });
 
   const { data: recentLeads } = await supabase
@@ -100,7 +103,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
       {/* KPI row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <MetricCard title="Total Inquiries" value={leadCount ?? 0} icon={Inbox} trend="View all →" trendUp link="/admin/inquiries" />
-        <MetricCard title="Newsletter Subs" value={subCount ?? 0} icon={Mail} trend="+5 new this week" trendUp />
+        <MetricCard title="Newsletter Subs" value={`${cgCount} · ${tfCount}`} icon={Mail} trend="Capital & Growth · Tax & Finance" trendUp link="/admin/subscribers" />
         <MetricCard title="Published Content" value={blogCount ?? 0} icon={FileText} trend="2 drafts pending" />
         <MetricCard title="Pending Actions" value={leads.length} icon={AlertCircle} trend={leads.length > 0 ? 'Requires attention' : 'All clear'} trendUp={leads.length === 0} />
       </div>

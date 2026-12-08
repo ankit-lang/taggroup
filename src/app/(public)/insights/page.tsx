@@ -107,36 +107,23 @@ export default async function Page() {
 
             <div style={{ "margin": "52px 0 8px" }}><h2 style={{ "fontSize": "1.5rem" }}>{t("insights.sub_title")}</h2>
               <p className="lead" style={{ "marginTop": "6px" }}>{t("insights.sub_desc")}</p></div>
-            <div className="grid g-4" style={{ "marginTop": "20px" }}>
+            <div className="grid g-2" style={{ "marginTop": "20px" }}>
+              <div className="card reveal" style={{ "display": "flex", "flexDirection": "column" }}>
+                <div className="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6" /></svg></div>
+                <span className="ic-tag">{t("insights.newsletters.cg_freq")}</span>
+                <h3 style={{ "margin": "6px 0 10px", "fontSize": "1.15rem" }}>{t("insights.newsletters.cg_title")}</h3>
+                <p style={{ "flex": "1" }}>{t("insights.newsletters.cg_desc")}</p>
+                <a className="btn btn-ghost" href="#" data-newsletter="capital_growth" style={{ "marginTop": "6px" }}>{t("insights.subscribe_btn")} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
+              </div>
               <div className="card reveal" style={{ "display": "flex", "flexDirection": "column" }}>
                 <div className="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h13v14H5a2 2 0 01-2-2V7M17 9h3v8a2 2 0 01-2 2M7 8h7M7 12h7M7 16h5" /></svg></div>
-                <span className="ic-tag">{t("insights.freq_fort")}</span>
-                <h3 style={{ "margin": "6px 0 10px", "fontSize": "1.15rem" }}>{t("insights.newsletters.n1_title")}</h3>
-                <p style={{ "flex": "1" }}>{t("insights.newsletters.n1_desc")}</p>
-                <a className="btn btn-ghost" href="#" data-newsletter style={{ "marginTop": "6px" }}>{t("insights.subscribe_btn")} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
+                <span className="ic-tag">{t("insights.newsletters.tf_freq")}</span>
+                <h3 style={{ "margin": "6px 0 10px", "fontSize": "1.15rem" }}>{t("insights.newsletters.tf_title")}</h3>
+                <p style={{ "flex": "1" }}>{t("insights.newsletters.tf_desc")}</p>
+                <a className="btn btn-ghost" href="#" data-newsletter="tax_finance" style={{ "marginTop": "6px" }}>{t("insights.subscribe_btn")} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
               </div>
-              <div className="card reveal" style={{ "display": "flex", "flexDirection": "column" }}>
-                <div className="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 15c-1.5 1-2 5-2 5s4-.5 5-2M9 11a11 11 0 016-7c4 0 4 4 4 4a11 11 0 01-7 6l-4-3zM14 8h.01" /></svg></div>
-                <span className="ic-tag">{t("insights.freq_fort")}</span>
-                <h3 style={{ "margin": "6px 0 10px", "fontSize": "1.15rem" }}>{t("insights.newsletters.n2_title")}</h3>
-                <p style={{ "flex": "1" }}>{t("insights.newsletters.n2_desc")}</p>
-                <a className="btn btn-ghost" href="#" data-newsletter style={{ "marginTop": "6px" }}>{t("insights.subscribe_btn")} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
-              </div>
-              <div className="card reveal" style={{ "display": "flex", "flexDirection": "column" }}>
-                <div className="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v18M7 21h10M5 7h14M5 7l-2.5 6a3 3 0 006 0L10 7M19 7l-2.5 6a3 3 0 006 0L20 7M8 5l4-1 4 1" /></svg></div>
-                <span className="ic-tag">{t("insights.freq_week")}</span>
-                <h3 style={{ "margin": "6px 0 10px", "fontSize": "1.15rem" }}>{t("insights.newsletters.n3_title")}</h3>
-                <p style={{ "flex": "1" }}>{t("insights.newsletters.n3_desc")}</p>
-                <a className="btn btn-ghost" href="#" data-newsletter style={{ "marginTop": "6px" }}>{t("insights.subscribe_btn")} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
-              </div>
-              <div className="card reveal" style={{ "display": "flex", "flexDirection": "column" }}>
-                <div className="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.5 2.5 15.5 0 18M12 3c-2.5 2.5-2.5 15.5 0 18" /></svg></div>
-                <span className="ic-tag">{t("insights.freq_week")}</span>
-                <h3 style={{ "margin": "6px 0 10px", "fontSize": "1.15rem" }}>{t("insights.newsletters.n4_title")}</h3>
-                <p style={{ "flex": "1" }}>{t("insights.newsletters.n4_desc")}</p>
-                <a className="btn btn-ghost" href="#" data-newsletter style={{ "marginTop": "6px" }}>{t("insights.subscribe_btn")} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
-              </div></div>
-            <div className="center" style={{ "marginTop": "30px" }}><a className="btn btn-primary" href="#" data-newsletter>{t("insights.sub_all")} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a></div>
+            </div>
+            <div className="center" style={{ "marginTop": "30px" }}><a className="btn btn-primary" href="#" data-newsletter="both">{t("insights.sub_all")} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a></div>
           </div>
 
           <div className="tabpanel" id="tab-media">

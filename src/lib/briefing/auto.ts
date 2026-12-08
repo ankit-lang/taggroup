@@ -5,6 +5,7 @@ import { briefingEmailAttachments, renderBriefingEmail, siteUrl } from './email-
 import { generateEdition } from './generate'
 import { EDITIONS, briefingTitle, type Briefing, type EditionKey } from './schema'
 import { briefingPath, nextRef, saveBriefing, todayIST } from './service'
+import { embedInlineImages, listRecipients } from '@/lib/newsletter-lists'
 
 /**
  * Automatic weekly editions (Tuesday Tax and Finance, Friday Capital & Growth, 12:00 IST).
@@ -16,7 +17,7 @@ import { briefingPath, nextRef, saveBriefing, todayIST } from './service'
  *                                 live: saves + publishes on /insights/briefings, uses the next TAG/DB number,
  *                                       e-mails BRIEFING_RECIPIENTS (+ all subscribers if enabled).
  *   BRIEFING_RECIPIENTS           comma-separated addresses that always receive the issue
- *   BRIEFING_SEND_TO_SUBSCRIBERS  true → live issues also go to every active newsletter subscriber
+ *   BRIEFING_SEND_TO_SUBSCRIBERS  true → live issues also go to that edition's newsletter list (newsletter_subscribers)
  *   BRIEFING_REPORT_TO            who gets the "sent / failed" report (default: BRIEFING_RECIPIENTS)
  *   BRIEFING_LAST_REF             last issue sent outside the website, e.g. TAG/DB/2026/080
  */
@@ -144,12 +145,9 @@ export async function runScheduledEdition(opts: { edition?: EditionKey; mode?: R
 
     // 5. Recipients: fixed list (+ subscribers in live mode), one e-mail each.
     const targets = new Map<string, string | null>(cfg.recipients.map(e => [e, null]))
+    // Only this edition's own newsletter list (TAG Capital & Growth / TAG Tax & Finance).
     if (mode === 'live' && cfg.toSubscribers) {
-      const { data: subs } = await supabase.from('subscribers').select('email, unsubscribe_token').eq('status', 'active')
-      for (const s of subs || []) {
-        const email = String(s.email || '').trim().toLowerCase()
-        if (email) targets.set(email, s.unsubscribe_token ?? null)
-      }
+      for (const [email, token] of await listRecipients(supabase, edition)) targets.set(email, token)
     }
 
     const subject = `${testTag}${briefingTitle(date, edition)}`
@@ -176,7 +174,23 @@ export async function runScheduledEdition(opts: { edition?: EditionKey; mode?: R
       })
     )
 
-    if (rowId) await supabase.from('briefings').update({ sent_at: new Date().toISOString(), sent_count: sent }).eq('id', rowId)
+    if (rowId) {
+      await supabase.from('briefings').update({ sent_at: new Date().toISOString(), sent_count: sent }).eq('id', rowId)
+      // Newsletter archive (self-contained copy, images embedded).
+      await supabase
+        .from('newsletter_issues')
+        .insert({
+          newsletter: edition,
+          title: briefingTitle(date, edition),
+          html: embedInlineImages(renderBriefingEmail(b, { webUrl, unsubscribeUrl: null, images: 'cid' }), attachments),
+          source: 'auto',
+          issue_date: date,
+          status: sent ? 'sent' : 'failed',
+          sent_count: sent,
+          failed_count: failed.length,
+        })
+        .then(({ error }) => error && console.error('newsletter_issues insert failed:', error.message))
+    }
 
     // 6. Report.
     await report(cfg.reportTo, `${testTag}${ed.subject} ${ref}: sent to ${sent}${failed.length ? `, ${failed.length} failed` : ''}`, [

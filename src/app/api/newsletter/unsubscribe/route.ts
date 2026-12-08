@@ -1,21 +1,43 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { NEWSLETTERS, isNewsletterKey } from '@/lib/newsletters'
 
 export const dynamic = 'force-dynamic'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-type Sub = { email: string; status: string }
+/** `list` is the newsletter name for a per-list link; null for an old (pre-December 2026) link, which covers every list. */
+type Sub = { email: string; status: string; list: string | null }
 
+/**
+ * Links from now on carry a per-list token (newsletter_subscribers) and only affect that one newsletter.
+ * Links in e-mails sent before the two lists existed carry the old subscribers token: those affect the
+ * person on every list, which is what they signed up to.
+ */
 async function findByToken(token: string | null): Promise<Sub | null> {
   if (!token || !UUID.test(token)) return null
-  const { data } = await createAdminClient().from('subscribers').select('email, status').eq('unsubscribe_token', token).maybeSingle()
-  return (data as Sub) ?? null
+  const db = createAdminClient()
+  const { data: row } = await db.from('newsletter_subscribers').select('email, status, newsletter').eq('unsubscribe_token', token).maybeSingle()
+  if (row) return { email: row.email, status: row.status, list: isNewsletterKey(row.newsletter) ? NEWSLETTERS[row.newsletter].name : row.newsletter }
+  const { data: legacy } = await db.from('subscribers').select('email').eq('unsubscribe_token', token).maybeSingle()
+  if (!legacy) return null
+  const email = String(legacy.email).trim().toLowerCase()
+  const { data: rows } = await db.from('newsletter_subscribers').select('status').eq('email', email)
+  return { email, status: rows?.some(r => r.status === 'active') ? 'active' : 'unsubscribed', list: null }
 }
 
 async function setStatus(token: string, status: 'active' | 'unsubscribed') {
-  const { data, error } = await createAdminClient().from('subscribers').update({ status }).eq('unsubscribe_token', token).select('id')
-  return !error && !!data?.length
+  const db = createAdminClient()
+  const { data, error } = await db.from('newsletter_subscribers').update({ status }).eq('unsubscribe_token', token).select('id')
+  if (!error && data?.length) return true
+  const { data: legacy } = await db.from('subscribers').update({ status }).eq('unsubscribe_token', token).select('email')
+  if (!legacy?.length) return false
+  const email = String(legacy[0].email).trim().toLowerCase()
+  const { error: e2 } = await db.from('newsletter_subscribers').update({ status }).eq('email', email)
+  return !e2
 }
+
+/** "TAG Capital & Growth" / "TAG Capital & Growth and TAG Tax & Finance" */
+const listName = (sub: Sub) => sub.list ?? Object.values(NEWSLETTERS).map(n => n.name).join(' and ')
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -74,15 +96,15 @@ export async function GET(request: Request) {
     return page({
       title: 'Already unsubscribed',
       body: `<h1>You're already unsubscribed</h1>
-<p><strong>${esc(mask(sub.email))}</strong> no longer receives TAG Insights newsletters or the TAG Daily Briefing.</p>
+<p><strong>${esc(mask(sub.email))}</strong> no longer receives ${esc(listName(sub))}.</p>
 <div class="row">${form(token, 'resubscribe', 'Re-subscribe', 'ghost')}<a class="btn ghost" href="/">Go to taggroup.in</a></div>`,
     })
   }
 
   return page({
     title: 'Unsubscribe',
-    body: `<h1>Unsubscribe from TAG Insights?</h1>
-<p>You'll stop receiving our newsletters and the TAG Daily Briefing at <strong>${esc(mask(sub.email))}</strong>.</p>
+    body: `<h1>Unsubscribe from ${esc(listName(sub))}?</h1>
+<p>You'll stop receiving ${esc(listName(sub))} at <strong>${esc(mask(sub.email))}</strong>.${sub.list ? ' Any other TAG newsletter you subscribe to is not affected.' : ''}</p>
 <div class="row">${form(token, 'unsubscribe', 'Yes, unsubscribe me', 'primary')}<a class="btn ghost" href="/">Keep my subscription</a></div>
 <p class="small">Questions? Write to <a href="mailto:contact@taggroup.in">contact@taggroup.in</a>.</p>`,
   })
@@ -111,7 +133,7 @@ export async function POST(request: Request) {
     return page({
       title: 'Subscription restored',
       body: `<h1>Welcome back</h1>
-<p><strong>${esc(mask(sub.email))}</strong> is subscribed to TAG Insights again. You'll receive our next newsletter as usual.</p>
+<p><strong>${esc(mask(sub.email))}</strong> is subscribed to ${esc(listName(sub))} again. You'll receive the next issue as usual.</p>
 <div class="row"><a class="btn primary" href="/insights">Read the latest insights</a></div>`,
     })
   }
@@ -121,7 +143,7 @@ export async function POST(request: Request) {
   return page({
     title: 'Unsubscribed',
     body: `<h1>You've been unsubscribed</h1>
-<p><strong>${esc(mask(sub.email))}</strong> will no longer receive TAG Insights newsletters or the TAG Daily Briefing. It may take a few minutes for e-mails already on their way to stop.</p>
+<p><strong>${esc(mask(sub.email))}</strong> will no longer receive ${esc(listName(sub))}. It may take a few minutes for e-mails already on their way to stop.</p>
 <p>Sorry to see you go — thank you for reading.</p>
 <div class="row">${form(token, 'resubscribe', 'Unsubscribed by mistake? Re-subscribe', 'ghost')}<a class="btn ghost" href="/">Go to taggroup.in</a></div>`,
   })

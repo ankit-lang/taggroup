@@ -5,9 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { RichTextEditor } from '@/components/admin/RichTextEditor'
-import { dispatchNewsletter, getSubscriberStats } from '@/actions/newsletter.actions'
-import { getSubscribersOverview, type GroupSummary, type Subscriber } from '@/actions/subscriber.actions'
-import { Loader2, Send, Image as ImageIcon, Users } from 'lucide-react'
+import { deleteIssue, dispatchNewsletter, getIssues, type IssueRow } from '@/actions/newsletter.actions'
+import { getListsOverview, type ListSummary } from '@/actions/subscriber.actions'
+import { NEWSLETTERS, type NewsletterKey } from '@/lib/newsletters'
+import { Loader2, Send, Image as ImageIcon, Users, Archive, Download, FileText, Printer, Trash2 } from 'lucide-react'
 
 export default function AdminNewsletter() {
   const [subject, setSubject] = React.useState('')
@@ -16,27 +17,21 @@ export default function AdminNewsletter() {
   const [result, setResult] = React.useState<{ success?: boolean, error?: string, message?: string } | null>(null)
   const [imageUrl, setImageUrl] = React.useState('')
   const [uploadingImage, setUploadingImage] = React.useState(false)
-  const [stats, setStats] = React.useState<{ count: number, recent: any[] } | null>(null)
+  const [lists, setLists] = React.useState<ListSummary[] | null>(null)
+  const [list, setList] = React.useState<NewsletterKey | ''>('')
+  const [issues, setIssues] = React.useState<IssueRow[] | null>(null)
+  const [issuesError, setIssuesError] = React.useState('')
 
-  const [groups, setGroups] = React.useState<GroupSummary[]>([])
-  const [audience, setAudience] = React.useState<Subscriber[]>([])
-  const [selectedGroups, setSelectedGroups] = React.useState<string[]>([]) // empty = everyone
-
-  React.useEffect(() => {
-    async function loadStats() {
-      const [data, overview] = await Promise.all([getSubscriberStats(), getSubscribersOverview()])
-      setStats(data)
-      setGroups(overview.groups)
-      setAudience(overview.subscribers.filter(s => s.status === 'active'))
-    }
-    loadStats()
+  const load = React.useCallback(() => {
+    Promise.all([getListsOverview(), getIssues()]).then(([overview, archive]) => {
+      setLists(overview.lists)
+      setIssues(archive.issues)
+      setIssuesError(archive.error || overview.error || '')
+    })
   }, [])
+  React.useEffect(load, [load])
 
-  const recipients = selectedGroups.length
-    ? audience.filter(s => s.groups.some(g => selectedGroups.some(sg => sg.toLowerCase() === g.toLowerCase())))
-    : audience
-  const toggleGroup = (g: string) =>
-    setSelectedGroups(prev => (prev.includes(g) ? prev.filter(x => x !== g) : [...prev, g]))
+  const recipients = list ? lists?.find(l => l.key === list)?.active ?? 0 : 0
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -84,7 +79,7 @@ export default function AdminNewsletter() {
     formData.append('subject', subject)
     formData.append('content', content)
     if (imageUrl) formData.append('image_url', imageUrl)
-    formData.append('groups', JSON.stringify(selectedGroups))
+    formData.append('newsletter', list)
 
     const res = await dispatchNewsletter(formData)
     setResult(res)
@@ -94,6 +89,7 @@ export default function AdminNewsletter() {
       setSubject('')
       setContent('')
       setImageUrl('')
+      load()
     }
   }
 
@@ -108,7 +104,7 @@ export default function AdminNewsletter() {
           <Card className="bg-white border-slate-200 shadow-sm">
             <CardHeader className="border-b border-slate-100 pb-4">
               <CardTitle className="text-xl text-slate-900">Draft New Campaign</CardTitle>
-              <CardDescription className="text-slate-500">Compose an email to send to all active subscribers.</CardDescription>
+              <CardDescription className="text-slate-500">Compose an issue and send it to one newsletter&apos;s subscribers. Every sent issue is saved in the archive below.</CardDescription>
             </CardHeader>
             <CardContent className="pt-6">
               <form onSubmit={handleDispatch} className="space-y-6">
@@ -161,31 +157,23 @@ export default function AdminNewsletter() {
                 </div>
                 
                 <div className="space-y-2">
-                  <label className="text-sm font-semibold text-slate-700">Audience</label>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedGroups([])}
-                      className={`px-3 py-1.5 rounded-full text-sm border ${selectedGroups.length === 0 ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-amber-400'}`}
-                    >
-                      All subscribers ({audience.length})
-                    </button>
-                    {groups.map(g => (
+                  <label className="text-sm font-semibold text-slate-700">Newsletter</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(lists ?? []).map(l => (
                       <button
-                        key={g.name}
+                        key={l.key}
                         type="button"
-                        onClick={() => toggleGroup(g.name)}
-                        className={`px-3 py-1.5 rounded-full text-sm border ${selectedGroups.includes(g.name) ? 'bg-amber-500 border-amber-500 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-amber-400'}`}
+                        onClick={() => setList(l.key)}
+                        className={`text-left rounded-lg border px-3 py-2.5 ${list === l.key ? 'bg-amber-50 border-amber-400' : 'bg-white border-slate-200 hover:border-amber-300'}`}
                       >
-                        {g.name} ({g.active})
+                        <span className="block text-sm font-semibold">{l.name}</span>
+                        <span className="block text-xs text-slate-500">{l.day} · {l.active} active subscriber(s)</span>
                       </button>
                     ))}
                   </div>
                   <p className="text-xs text-slate-500">
-                    {selectedGroups.length
-                      ? <>Sends to anyone in <strong>{selectedGroups.join(' or ')}</strong>: <strong>{recipients.length}</strong> recipient(s).</>
-                      : <>Sends to <strong>all {audience.length}</strong> active subscribers.</>}{' '}
-                    <a href="/admin/subscribers" className="text-amber-600 hover:underline">Manage groups →</a>
+                    {list ? <>Sends only to the <strong>{recipients}</strong> active subscriber(s) of <strong>{NEWSLETTERS[list].name}</strong>.</> : 'Choose the newsletter this issue belongs to.'}{' '}
+                    <a href="/admin/subscribers" className="text-amber-600 hover:underline">Manage subscribers →</a>
                   </p>
                 </div>
 
@@ -201,9 +189,9 @@ export default function AdminNewsletter() {
                 )}
 
                 <div className="pt-4 border-t border-slate-100">
-                  <Button type="submit" disabled={isSubmitting || !subject || !content || (selectedGroups.length > 0 && recipients.length === 0)} className="w-full md:w-auto bg-amber-500 hover:bg-amber-600 text-white shadow-sm">
+                  <Button type="submit" disabled={isSubmitting || !subject || !content || !list || recipients === 0} className="w-full md:w-auto bg-amber-500 hover:bg-amber-600 text-white shadow-sm">
                     {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                    {selectedGroups.length ? `Send to ${recipients.length} in selected group(s)` : 'Dispatch to all subscribers'}
+                    {list ? `Send to ${recipients} ${NEWSLETTERS[list].name} subscriber(s)` : 'Choose a newsletter'}
                   </Button>
                 </div>
               </form>
@@ -220,41 +208,168 @@ export default function AdminNewsletter() {
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-6">
-              {stats === null ? (
-                <div className="flex items-center text-slate-500"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading stats...</div>
+              {lists === null ? (
+                <div className="flex items-center text-slate-500"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div>
               ) : (
-                <>
-                  <div className="text-4xl font-bold text-slate-900 mb-1">
-                    {stats.count.toLocaleString()}
-                  </div>
-                  <div className="text-sm font-medium text-amber-600 mb-6 uppercase tracking-wider">
-                    Active Subscribers
-                  </div>
-                  
-                  {stats.recent.length > 0 && (
-                    <div className="border-t border-slate-100 pt-4">
-                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Recent Signups</p>
-                      <ul className="space-y-2">
-                        {stats.recent.map((sub, i) => (
-                          <li key={i} className="text-sm text-slate-700 flex justify-between items-center bg-slate-50 px-3 py-2 rounded-md border border-slate-100">
-                            <span className="truncate mr-2 max-w-[150px]" title={sub.email}>{sub.email}</span>
-                            <span className="text-xs text-slate-400 whitespace-nowrap">{new Date(sub.created_at).toLocaleDateString()}</span>
-                          </li>
-                        ))}
-                      </ul>
+                <div className="space-y-4">
+                  {lists.map(l => (
+                    <div key={l.key} className="border-b border-slate-100 last:border-0 pb-3 last:pb-0">
+                      <div className="text-3xl font-bold text-slate-900 tabular-nums">{l.active.toLocaleString()}</div>
+                      <div className="text-sm font-medium text-amber-600">{l.name}</div>
+                      <div className="text-xs text-slate-500">{l.day}</div>
                     </div>
-                  )}
-                  
-                  <p className="text-xs text-slate-500 leading-relaxed mt-6 bg-amber-50 p-3 rounded-md border border-amber-100">
-                    Your campaign will be dynamically dispatched to all {stats.count} subscribers via Nodemailer.
+                  ))}
+                  <p className="text-xs text-slate-500 leading-relaxed bg-amber-50 p-3 rounded-md border border-amber-100">
+                    The two lists are independent: someone on both gets each newsletter separately and can unsubscribe from either on its own.
                   </p>
-                </>
+                </div>
               )}
             </CardContent>
           </Card>
         </div>
 
       </div>
+
+      <ArchivePanel issues={issues} error={issuesError} onChanged={load} />
     </div>
+  )
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+
+/** Archive of every issue sent + one-file export (HTML / PDF via print / plain text) for a chosen period. */
+function ArchivePanel({ issues, error, onChanged }: { issues: IssueRow[] | null; error: string; onChanged: () => void }) {
+  const now = new Date()
+  const [which, setWhich] = React.useState<'all' | NewsletterKey>('all')
+  const [months, setMonths] = React.useState('3') // '1' | '3' | '6' | '12' | '24' | 'custom'
+  const [fromMonth, setFromMonth] = React.useState(`${now.getFullYear()}-01`)
+  const [toMonth, setToMonth] = React.useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}`)
+  const [images, setImages] = React.useState(true)
+  const [busyId, setBusyId] = React.useState<string | null>(null)
+
+  let from: string, to: string
+  if (months === 'custom') {
+    const [fy, fm] = fromMonth.split('-').map(Number)
+    const [ty, tm] = toMonth.split('-').map(Number)
+    from = ymd(new Date(fy, fm - 1, 1))
+    to = ymd(new Date(ty, tm, 0)) // last day of the "to" month
+  } else {
+    from = ymd(new Date(now.getFullYear(), now.getMonth() - (Number(months) - 1), 1))
+    to = ymd(now)
+  }
+  const inPeriod = (issues ?? []).filter(i => (which === 'all' || i.newsletter === which) && i.issue_date >= from && i.issue_date <= to && i.status !== 'failed')
+  const url = (format: 'html' | 'print' | 'txt') =>
+    `/api/admin/newsletter-archive?${new URLSearchParams({ newsletter: which, from, to, format, images: images ? '1' : '0' })}`
+  const badRange = from > to
+
+  return (
+    <Card className="bg-white border-slate-200 shadow-sm">
+      <CardHeader className="border-b border-slate-100 pb-4">
+        <CardTitle className="text-xl text-slate-900 flex items-center gap-2"><Archive className="h-5 w-5 text-amber-500" /> Newsletter archive</CardTitle>
+        <CardDescription className="text-slate-500">
+          Every issue sent (forwarded from Gmail, composed here, or automatic) is saved. Pick a period and download all of it as one file.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="pt-6 space-y-5">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-sm">
+            <span className="block text-xs font-semibold text-slate-600 mb-1">Newsletter</span>
+            <select value={which} onChange={e => setWhich(e.target.value as typeof which)} className="h-9 rounded-md border border-slate-200 px-2 bg-white">
+              <option value="all">Both newsletters</option>
+              {(Object.keys(NEWSLETTERS) as NewsletterKey[]).map(k => <option key={k} value={k}>{NEWSLETTERS[k].name}</option>)}
+            </select>
+          </label>
+          <label className="text-sm">
+            <span className="block text-xs font-semibold text-slate-600 mb-1">Period</span>
+            <select value={months} onChange={e => setMonths(e.target.value)} className="h-9 rounded-md border border-slate-200 px-2 bg-white">
+              <option value="1">This month</option>
+              <option value="3">Last 3 months</option>
+              <option value="6">Last 6 months</option>
+              <option value="12">Last 12 months</option>
+              <option value="24">Last 24 months</option>
+              <option value="custom">Choose months…</option>
+            </select>
+          </label>
+          {months === 'custom' && (
+            <>
+              <label className="text-sm">
+                <span className="block text-xs font-semibold text-slate-600 mb-1">From</span>
+                <input type="month" value={fromMonth} onChange={e => setFromMonth(e.target.value)} className="h-9 rounded-md border border-slate-200 px-2" />
+              </label>
+              <label className="text-sm">
+                <span className="block text-xs font-semibold text-slate-600 mb-1">To</span>
+                <input type="month" value={toMonth} onChange={e => setToMonth(e.target.value)} className="h-9 rounded-md border border-slate-200 px-2" />
+              </label>
+            </>
+          )}
+          <label className="flex items-center gap-2 text-sm h-9">
+            <input type="checkbox" checked={images} onChange={e => setImages(e.target.checked)} /> Include images
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-slate-600 mr-2">
+            {badRange ? 'The “From” month is after the “To” month.' : <><strong>{inPeriod.length}</strong> issue(s), {fmt(from)} – {fmt(to)}</>}
+          </span>
+          {(['html', 'print', 'txt'] as const).map(f => (
+            <a
+              key={f}
+              href={badRange || !inPeriod.length ? undefined : url(f)}
+              target={f === 'print' ? '_blank' : undefined}
+              rel="noreferrer"
+              aria-disabled={badRange || !inPeriod.length}
+              className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-md border text-sm ${badRange || !inPeriod.length ? 'pointer-events-none opacity-40 border-slate-200' : 'border-slate-300 hover:border-amber-400 hover:bg-amber-50'}`}
+            >
+              {f === 'html' ? <><Download className="h-4 w-4" /> HTML file</> : f === 'print' ? <><Printer className="h-4 w-4" /> PDF (print)</> : <><FileText className="h-4 w-4" /> Text only (lightest)</>}
+            </a>
+          ))}
+        </div>
+
+        {error && <p className="text-sm text-rose-600">{error}</p>}
+
+        <div className="border border-slate-100 rounded-md max-h-80 overflow-y-auto" data-lenis-prevent>
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr><th className="p-2.5 text-left">Date</th><th className="p-2.5 text-left">Issue</th><th className="p-2.5 text-left hidden md:table-cell">Sent</th><th className="w-10" /></tr>
+            </thead>
+            <tbody>
+              {issues === null && <tr><td colSpan={4} className="p-4 text-center text-slate-500"><Loader2 className="inline h-4 w-4 animate-spin" /></td></tr>}
+              {issues !== null && inPeriod.length === 0 && <tr><td colSpan={4} className="p-4 text-center text-slate-500">No issues in this period.</td></tr>}
+              {inPeriod.map(i => (
+                <tr key={i.id} className="border-t border-slate-100">
+                  <td className="p-2.5 whitespace-nowrap text-slate-600">{fmt(i.issue_date)}</td>
+                  <td className="p-2.5">
+                    <span className="block">{i.title}</span>
+                    <span className="text-xs text-slate-500">{NEWSLETTERS[i.newsletter]?.name ?? i.newsletter} · {i.source === 'gmail' ? 'from Gmail' : i.source === 'admin' ? 'composed here' : 'automatic'}</span>
+                  </td>
+                  <td className="p-2.5 text-slate-600 hidden md:table-cell whitespace-nowrap">
+                    {i.status === 'sending' ? 'sending…' : `${i.sent_count}${i.failed_count ? ` (${i.failed_count} failed)` : ''}`}
+                  </td>
+                  <td className="p-2.5">
+                    <button
+                      title="Remove from archive"
+                      disabled={busyId === i.id}
+                      onClick={async () => {
+                        if (!confirm(`Remove “${i.title}” from the archive? (It has already been sent; this only deletes the saved copy.)`)) return
+                        setBusyId(i.id)
+                        const res = await deleteIssue(i.id)
+                        setBusyId(null)
+                        if (!res.success) alert(res.error)
+                        onChanged()
+                      }}
+                      className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    >
+                      {busyId === i.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

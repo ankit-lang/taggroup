@@ -11,7 +11,7 @@ const transporter = nodemailer.createTransport({
   },
 })
 
-function htmlToText(html: string) {
+export function htmlToText(html: string) {
   return html
     .replace(/<(style|script|head|title)[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, '$2 ($1)')

@@ -2,6 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendEmail } from '@/lib/email'
 import { briefingEmailAttachments, renderBriefingEmail, siteUrl } from './email-template'
 import { Briefing, BriefingRow, BriefingSchema, BriefingStatus, briefingTitle } from './schema'
+import { NEWSLETTER_KEYS } from '@/lib/newsletters'
+import { listRecipients } from '@/lib/newsletter-lists'
+import { createAdminClient } from '@/lib/supabase/admin'
 
 /** Public URL path of a briefing. */
 export function briefingPath(slug: string) {
@@ -58,7 +61,7 @@ export async function saveBriefing(
 }
 
 /**
- * E-mails a briefing to every active subscriber, one message per recipient
+ * E-mails a briefing to its newsletter list's active subscribers, one message per recipient
  * (so addresses are never exposed to each other and each gets their own
  * unsubscribe link). Refuses to send the same briefing twice unless `force`.
  */
@@ -67,12 +70,11 @@ export async function sendBriefing(supabase: SupabaseClient, row: BriefingRow, o
     return { sent: 0, failed: 0, skipped: true as const }
   }
 
-  const { data: subscribers, error } = await supabase
-    .from('subscribers')
-    .select('email, unsubscribe_token')
-    .eq('status', 'active')
-  if (error) throw new Error(error.message)
-  if (!subscribers?.length) return { sent: 0, failed: 0, skipped: false as const }
+  // A weekly edition goes to its own newsletter list; a legacy daily briefing to anyone on either list (once).
+  // Service key: the lists are Super-Admin-only under RLS, and the caller has already checked the user's role.
+  const lists = row.content.edition ? [row.content.edition] : NEWSLETTER_KEYS
+  const subscribers = [...(await listRecipients(createAdminClient(), lists)).entries()].map(([email, unsubscribe_token]) => ({ email, unsubscribe_token }))
+  if (!subscribers.length) return { sent: 0, failed: 0, skipped: false as const }
 
   const base = siteUrl()
   const webUrl = `${base}${briefingPath(row.slug)}`

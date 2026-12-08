@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import nodemailer from 'nodemailer';
 import { createClient } from '@supabase/supabase-js';
-import { languageGroup, mergeGroups } from '@/lib/subscriber-groups';
+import { NEWSLETTERS, isNewsletterKey } from '@/lib/newsletters';
+import { subscribe } from '@/lib/newsletter-lists';
 
 const ContactSchema = z.object({
   type: z.enum(['contact', 'newsletter', 'enquiry']),
@@ -35,7 +36,12 @@ export async function POST(req: NextRequest) {
     
     // Validate request body
     const validatedData = ContactSchema.parse(body);
-    
+    // Newsletter keys ('capital_growth' / 'tax_finance'); anything else is ignored.
+    const newsletterLists = [...new Set((validatedData.newsletters || []).filter(isNewsletterKey))];
+    if (validatedData.type === 'newsletter' && newsletterLists.length === 0) {
+      return NextResponse.json({ error: 'Please choose at least one newsletter.' }, { status: 400 });
+    }
+
     // Basic honeypot check (you can pass a hidden field like `_honey` from the client if needed)
     if (body._honey) {
       return NextResponse.json({ success: true, message: 'Received' }, { status: 200 }); // silently ignore bots
@@ -60,7 +66,7 @@ export async function POST(req: NextRequest) {
         designation: validatedData.designation || null,
         service: validatedData.service || null,
         message: validatedData.message || null,
-        newsletters: validatedData.newsletters || [],
+        newsletters: newsletterLists,
         consent: validatedData.consent || false,
         source_url: validatedData.sourceUrl || null,
       }]);
@@ -71,17 +77,18 @@ export async function POST(req: NextRequest) {
         supabaseSuccess = true;
       }
 
-      // Also add to active subscribers if they requested newsletters
-      if (validatedData.newsletters && validatedData.newsletters.length > 0) {
-        // Merge (never overwrite) so admin-assigned groups survive a re-subscribe,
-        // and tag the language the visitor was browsing in (English / Korean).
-        const email = validatedData.email.toLowerCase();
-        const groups = [...validatedData.newsletters, languageGroup(req.cookies.get('NEXT_LOCALE')?.value)];
-        const { data: existing } = await supabase.from('subscribers').select('id, categories').eq('email', email).maybeSingle();
-        if (existing) {
-          await supabase.from('subscribers').update({ categories: mergeGroups(existing.categories, groups), status: 'active' }).eq('id', existing.id);
-        } else {
-          await supabase.from('subscribers').insert([{ email, categories: mergeGroups([], groups), status: 'active' }]);
+      // Add them to each newsletter list they ticked — only those lists (each list is independent).
+      if (newsletterLists.length > 0) {
+        const { error: subError } = await subscribe(supabase, newsletterLists, {
+          email: validatedData.email,
+          name: validatedData.name,
+          company: validatedData.company,
+          designation: validatedData.designation,
+          source: 'website',
+        });
+        if (subError) {
+          console.error('Newsletter subscribe error:', subError);
+          return NextResponse.json({ error: 'Could not save your subscription. Please try again.' }, { status: 500 });
         }
       }
     } else {
@@ -146,10 +153,10 @@ export async function POST(req: NextRequest) {
               ${validatedData.message}
             </div>
           </div>` : ''}
-          ${validatedData.newsletters && validatedData.newsletters.length > 0 ? `
+          ${newsletterLists.length > 0 ? `
           <div style="margin-top: 32px;">
             <h3 style="color: #1a2332; font-size: 16px; margin-bottom: 12px; font-weight: 600;">Newsletters requested:</h3>
-            <ul style="color: #334155; font-size: 15px;">${validatedData.newsletters.map(n => `<li>${n}</li>`).join('')}</ul>
+            <ul style="color: #334155; font-size: 15px;">${newsletterLists.map(n => `<li>${NEWSLETTERS[n].name}</li>`).join('')}</ul>
           </div>` : ''}
         </div>
         <div style="background-color: #f0f2f5; padding: 16px; text-align: center; color: #7a8898; font-size: 12px;">

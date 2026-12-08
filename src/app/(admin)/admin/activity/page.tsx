@@ -6,7 +6,7 @@ export const metadata = { title: 'Activity Log | TAG Admin' }
 export const dynamic = 'force-dynamic'
 
 const TYPE_LABEL: Record<string, string> = {
-  blogs: 'Article', publications: 'Publication', briefings: 'Daily briefing', newsletters: 'Newsletter', admin_users: 'Staff access', auth: 'Account',
+  blogs: 'Article', publications: 'Publication', briefings: 'Daily briefing', newsletters: 'Newsletter', newsletter_issues: 'Newsletter issue', admin_users: 'Staff access', auth: 'Account',
 }
 
 function tone(action: string) {

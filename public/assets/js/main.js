@@ -243,6 +243,9 @@
       const openBtn = e.target.closest("[data-newsletter]");
       if (openBtn) {
         e.preventDefault();
+        // data-newsletter="capital_growth" / "tax_finance" pre-ticks that newsletter; "both" ticks both.
+        const pick = openBtn.getAttribute("data-newsletter");
+        if (pick) modal.querySelectorAll('input[name="newsletter"]').forEach((i) => { i.checked = pick === "both" || i.value === pick; });
         openModal();
         return;
       }
