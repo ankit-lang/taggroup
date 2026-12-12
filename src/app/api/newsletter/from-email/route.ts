@@ -84,9 +84,15 @@ function inlineImages(raw: string, html: string): Inline[] {
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
+/**
+ * Adds a personal unsubscribe button. The forwarded issue is usually a full document, and mail clients drop
+ * anything after </html>, so the footer goes just before the last </body> (or at the end of a fragment).
+ */
 function withFooter(html: string, unsubscribeUrl: string | null, name: string) {
   if (!unsubscribeUrl) return html
-  return `${html}<div style="font:12px/1.6 Arial,sans-serif;color:#6b7280;text-align:center;margin:24px 0 8px">You receive this because you subscribed to ${esc(name)}. <a href="${esc(unsubscribeUrl)}" style="color:#6b7280">Unsubscribe from ${esc(name)}</a></div>`
+  const footer = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:22px 16px 30px;font:12px/1.6 Arial,Helvetica,sans-serif;color:#6b7280;">You receive this because you subscribed to ${esc(name)}.<br><a href="${esc(unsubscribeUrl)}" target="_blank" style="display:inline-block;margin-top:10px;padding:9px 22px;border:1px solid #cbd5e1;border-radius:4px;font:600 12px Arial,Helvetica,sans-serif;color:#475569;text-decoration:none;">Unsubscribe</a></td></tr></table>`
+  const i = html.toLowerCase().lastIndexOf('</body>')
+  return i === -1 ? html + footer : html.slice(0, i) + footer + html.slice(i)
 }
 
 export async function POST(request: Request) {
