@@ -4,9 +4,11 @@ import * as React from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { ArrowLeft, CalendarClock, ExternalLink, Image as ImageIcon, Loader2 } from 'lucide-react'
+import { ArrowLeft, CalendarClock, ExternalLink, Image as ImageIcon, Languages, Loader2 } from 'lucide-react'
 
 import { createPublication, updatePublication } from '@/actions/publication.actions'
+import { translateDraftToKorean } from '@/actions/translate.actions'
+import type { PublicationKo } from '@/lib/publication-i18n'
 import { ensureAuthCookie } from '@/lib/supabase/client'
 import { blogStatus, formatIst, fromIstInputValue, toIstInputValue } from '@/lib/blog-schedule'
 import { StatusBadge } from '@/components/admin/BlogEditor'
@@ -31,6 +33,7 @@ export type EditablePublication = {
   meta_keywords?: string | null
   status: string
   published_at?: string | null
+  ko?: PublicationKo | null
 }
 
 type SaveResult = {
@@ -38,6 +41,7 @@ type SaveResult = {
   error?: string
   warning?: string
   message?: string
+  ko?: PublicationKo | null
   status?: string
   published_at?: string | null
 }
@@ -68,6 +72,20 @@ export function PublicationEditor({ initial }: { initial?: EditablePublication }
   const [metaTitle, setMetaTitle] = React.useState(initial?.meta_title ?? '')
   const [metaDescription, setMetaDescription] = React.useState(initial?.meta_description ?? '')
   const [metaKeywords, setMetaKeywords] = React.useState(initial?.meta_keywords ?? '')
+  const [koTitle, setKoTitle] = React.useState(initial?.ko?.title ?? '')
+  const [koContent, setKoContent] = React.useState(initial?.ko?.content ?? '')
+  const [translating, setTranslating] = React.useState(false)
+
+  async function translateNow() {
+    setTranslating(true)
+    const r = await translateDraftToKorean({ title, content })
+    setTranslating(false)
+    if (r.error) return toast.error(r.error)
+    const ko = r.ko as PublicationKo
+    if (ko.title) setKoTitle(ko.title)
+    if (ko.content) setKoContent(ko.content)
+    toast.success('Korean version filled in. Review it, then save.')
+  }
 
   // Edit mode shows the existing date (saving keeps it); new publications default to "now".
   const [mode, setMode] = React.useState<'now' | 'schedule'>(initial?.published_at ? 'schedule' : 'now')
@@ -127,6 +145,8 @@ export function PublicationEditor({ initial }: { initial?: EditablePublication }
     formData.append('meta_title', metaTitle)
     formData.append('meta_description', metaDescription)
     formData.append('meta_keywords', metaKeywords)
+    formData.append('ko_title', koTitle)
+    formData.append('ko_content', koContent)
     formData.append('intent', intent)
     formData.append('publish_mode', mode)
     if (mode === 'schedule') formData.append('published_at', scheduleAt)
@@ -141,6 +161,10 @@ export function PublicationEditor({ initial }: { initial?: EditablePublication }
         return
       }
       if (res.warning) toast.warning(res.warning)
+      if (res.ko) {
+        setKoTitle(res.ko.title || '')
+        setKoContent(res.ko.content || '')
+      }
       const when = res.status === 'scheduled' ? ` Goes live ${formatIst(res.published_at, { withTime: true })}.` : ''
       toast.success((res.message || 'Publication saved.') + when)
 
@@ -241,6 +265,28 @@ export function PublicationEditor({ initial }: { initial?: EditablePublication }
         <Textarea value={content} onChange={(e) => setContent(e.target.value)} placeholder="Write the publication content here..." className="min-h-[300px]" />
       </div>
 
+      <details className="rounded-lg border border-slate-200 bg-slate-50/60" open={isEdit}>
+        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold flex flex-wrap items-center gap-2">
+          <Languages className="h-4 w-4 text-amber-600" /> Korean version (한국어)
+          <span className="font-normal text-xs text-slate-500">— empty fields are translated automatically when you save</span>
+        </summary>
+        <div className="px-4 pb-4 space-y-3">
+          <div className="flex justify-end">
+            <Button type="button" variant="outline" size="sm" onClick={translateNow} disabled={translating || !title.trim() || !content.trim()}>
+              {translating ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Languages className="h-4 w-4 mr-1.5" />} Translate from English now
+            </Button>
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Title (Korean)</label>
+            <Input value={koTitle} onChange={(e) => setKoTitle(e.target.value)} className="bg-white" />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Content (Korean)</label>
+            <Textarea value={koContent} onChange={(e) => setKoContent(e.target.value)} className="min-h-[220px] bg-white" />
+          </div>
+        </div>
+      </details>
+
       <div className="space-y-6 pt-6 border-t border-slate-200">
         <h2 className="text-xl font-bold text-slate-900">SEO Meta Data</h2>
         <div className="space-y-2">
@@ -304,11 +350,11 @@ export function PublicationEditor({ initial }: { initial?: EditablePublication }
       </div>
 
       <div className="flex flex-wrap gap-4 pt-6 border-t border-slate-200">
-        <Button onClick={() => handleSubmit('publish')} disabled={isSubmitting || uploadingImage || uploadingPdf} className="px-8 bg-amber-500 hover:bg-amber-600 text-white shadow-sm">
+        <Button onClick={() => handleSubmit('publish')} disabled={isSubmitting || translating || uploadingImage || uploadingPdf} className="px-8 bg-amber-500 hover:bg-amber-600 text-white shadow-sm">
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {primaryLabel}
         </Button>
-        <Button onClick={() => handleSubmit('draft')} variant="outline" disabled={isSubmitting || uploadingImage || uploadingPdf} className="bg-white border-slate-200 text-slate-700 hover:bg-slate-50">
+        <Button onClick={() => handleSubmit('draft')} variant="outline" disabled={isSubmitting || translating || uploadingImage || uploadingPdf} className="bg-white border-slate-200 text-slate-700 hover:bg-slate-50">
           {isEdit && savedStatus !== 'draft' ? 'Unpublish (move to draft)' : 'Save as draft'}
         </Button>
       </div>

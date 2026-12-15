@@ -16,6 +16,8 @@ import {
   ShieldCheck,
   History,
   Settings,
+  Library,
+  Megaphone,
 } from 'lucide-react';
 
 export type AdminMe = { email: string; name: string; role: 'super_admin' | 'editor'; roleLabel: string; isOwner: boolean };
@@ -34,6 +36,8 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: 'Blogs / Content', href: '/admin/blog', icon: FileText },
       { label: 'Publications', href: '/admin/publications', icon: BookOpen },
+      { label: 'Meridian (monthly)', href: '/admin/meridian', icon: Library },
+      { label: 'Media', href: '/admin/media', icon: Megaphone },
       { label: 'Daily Briefing', href: '/admin/briefings', icon: Newspaper },
       { label: 'Newsletters', href: '/admin/newsletter', icon: Mail, superOnly: true },
       { label: 'Subscribers', href: '/admin/subscribers', icon: Users, superOnly: true },

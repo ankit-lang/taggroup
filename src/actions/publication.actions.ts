@@ -5,6 +5,11 @@ import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { deleteCloudinaryFile } from '@/lib/cloudinary'
 import { blogStatus, fromIstInputValue, type BlogStatus } from '@/lib/blog-schedule'
+import { fillKorean } from '@/lib/translate'
+import { PUBLICATION_KO_FIELDS } from '@/lib/publication-i18n'
+
+/** Korean typed in the editor (ko_title / ko_content); empty fields are translated on save. */
+const koFromForm = (f: FormData) => ({ title: (f.get('ko_title') as string) || '', content: (f.get('ko_content') as string) || '' })
 
 const MIGRATION_HINT = ' — run supabase/migrations/10_publications_editing_scheduling.sql in the Supabase SQL editor.'
 
@@ -147,7 +152,9 @@ export async function createPublication(formData: FormData) {
     status,
     published_at: pub.published_at,
   }
-  const OPTIONAL = ['pdf_url', 'image_url', 'meta_title', 'meta_description', 'meta_keywords']
+  const korean = await fillKorean(PUBLICATION_KO_FIELDS, { title, content }, koFromForm(formData))
+  row.ko = korean.ko
+  const OPTIONAL = ['pdf_url', 'image_url', 'meta_title', 'meta_description', 'meta_keywords', 'ko']
   const dropped: string[] = []
   let data = null
   let error = null
@@ -174,9 +181,13 @@ export async function createPublication(formData: FormData) {
   const finalStatus = blogStatus(saved || { status, published_at: pub.published_at })
   const message = `Publication ${describe(finalStatus)}.`
 
-  const warning = dropped.length
-    ? `Published, but the database has no ${dropped.join(', ')} column, so ${dropped.includes('pdf_url') ? 'the PDF link was' : 'those fields were'} not saved. Run supabase/migrations/04_publications_pdf_url.sql in Supabase, then edit the publication to add it.`
-    : undefined
+  const missingCols = dropped.filter(c => c !== 'ko')
+  const warning = [
+    missingCols.length
+      ? `Published, but the database has no ${missingCols.join(', ')} column, so ${missingCols.includes('pdf_url') ? 'the PDF link was' : 'those fields were'} not saved. Run supabase/migrations/04_publications_pdf_url.sql in Supabase, then edit the publication to add it.`
+      : '',
+    dropped.includes('ko') ? 'Korean version not saved: run supabase/migrations/14_publications_korean.sql in Supabase.' : korean.warning ? `Korean not translated: ${korean.warning}` : '',
+  ].filter(Boolean).join(' ') || undefined
   return { success: true, data, warning, message, status: finalStatus, published_at: pub.published_at }
 }
 
@@ -216,6 +227,13 @@ export async function updatePublication(id: string, formData: FormData) {
     meta_keywords: (formData.get('meta_keywords') as string) || '',
     status: pub.status,
   }
+  // Korean (migration 14): translate empty fields, refresh ones whose English changed.
+  let koWarning: string | undefined
+  if ('ko' in existing) {
+    const korean = await fillKorean(PUBLICATION_KO_FIELDS, { title, content }, koFromForm(formData), { en: existing, ko: existing.ko })
+    update.ko = korean.ko
+    koWarning = korean.warning
+  }
   // Only write columns the table has (published_at/updated_at arrive with migration 10).
   if ('published_at' in existing) update.published_at = pub.published_at
   if ('updated_at' in existing) update.updated_at = new Date().toISOString()
@@ -240,7 +258,7 @@ export async function updatePublication(id: string, formData: FormData) {
   }
 
   const status = blogStatus(data)
-  return { success: true as const, message: `Publication updated and ${describe(status)}.`, status, published_at: (data.published_at as string | null) ?? null, slug: data.slug as string }
+  return { success: true as const, message: `Publication updated and ${describe(status)}.`, warning: koWarning ? `Korean not translated: ${koWarning}` : undefined, ko: (data.ko as { title?: string; content?: string } | undefined) ?? null, status, published_at: (data.published_at as string | null) ?? null, slug: data.slug as string }
 }
 
 export async function deletePublication(id: string) {

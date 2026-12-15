@@ -5,7 +5,7 @@ import { requireAdmin } from '@/lib/auth/admin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { renderNewsletterEmail } from '@/lib/newsletter/email-template'
 import { NEWSLETTERS, isNewsletterKey, type NewsletterKey } from '@/lib/newsletters'
-import { listRecipients, sendToRecipients, subscribe, todayIndia } from '@/lib/newsletter-lists'
+import { listRecipients, sendToRecipients, todayIndia } from '@/lib/newsletter-lists'
 
 /**
  * Composes and sends an issue to ONE newsletter list (Super Admins only), then archives it.
@@ -61,24 +61,6 @@ export async function dispatchNewsletter(formData: FormData) {
       (failed.length ? `Sent to ${sent} of ${recipients.size} ${name} subscribers. Failed: ${failed.join(', ')}` : `Sent to all ${sent} ${name} subscriber(s).`) +
       (archiveError ? ` (Not archived: ${archiveError.message})` : ''),
   }
-}
-
-/** Public sign-up (publications page form). Adds the e-mail to the ticked lists only. */
-export async function subscribeNewsletter(formData: FormData) {
-  const email = String(formData.get('email') || '').trim().toLowerCase()
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { success: false, message: 'Please enter a valid e-mail address.' }
-  let lists: NewsletterKey[] = []
-  try {
-    lists = (JSON.parse(String(formData.get('newsletters') || '[]')) as unknown[]).filter(isNewsletterKey)
-  } catch {}
-  if (!lists.length) return { success: false, message: 'Please choose at least one newsletter.' }
-
-  const { error } = await subscribe(createAdminClient(), lists, { email, source: 'website' })
-  if (error) {
-    console.error('Newsletter subscribe error:', error)
-    return { success: false, message: 'Failed to subscribe. Please try again.' }
-  }
-  return { success: true, message: `Subscribed to ${lists.map(k => NEWSLETTERS[k].name).join(' and ')}.` }
 }
 
 export type IssueRow = {
