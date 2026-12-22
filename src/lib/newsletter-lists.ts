@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { buildUnsubscribeHeaders, isResendConfigured, sendEmail } from '@/lib/email'
 import { siteUrl } from '@/lib/briefing/email-template'
+import { FRIDAY_HEADER_JPG, NEWSLETTER_LOGO_PNG, TUESDAY_HEADER_JPG } from '@/lib/briefing/edition-assets'
 import { NEWSLETTER_KEYS, type NewsletterKey } from '@/lib/newsletters'
 
 /**
@@ -100,6 +101,40 @@ export function embedInlineImages(html: string, attachments: Attachment[]) {
     out = out.split(`cid:${a.cid}`).join(`data:${a.contentType};base64,${a.content.toString('base64')}`)
   }
   return out
+}
+
+const KNOWN_ASSET_URLS: [string, string][] = [
+  [NEWSLETTER_LOGO_PNG, 'tag-signature-logo.png'],
+  [TUESDAY_HEADER_JPG, 'tuesday-header.jpg'],
+  [FRIDAY_HEADER_JPG, 'friday-header.jpg'],
+]
+
+/**
+ * Inverse of embedInlineImages for emailing an archived issue.
+ * Gmail/Outlook strip `data:` image URIs, so known TAG artwork becomes HTTPS URLs
+ * and any other embedded base64 images are restored as inline `cid:` attachments.
+ */
+export function prepareArchivedHtmlForEmail(html: string): { html: string; attachments: Attachment[] } {
+  const base = siteUrl()
+  const known = new Map(KNOWN_ASSET_URLS.map(([b64, file]) => [b64, `${base}/assets/newsletter/${file}`]))
+  const attachments: Attachment[] = []
+  const cidByData = new Map<string, string>()
+
+  const out = html.replace(/data:(image\/(?:png|jpeg|jpg|gif|webp));base64,([A-Za-z0-9+/=]+)/gi, (_full, mime: string, b64: string) => {
+    const hosted = known.get(b64)
+    if (hosted) return hosted
+    let cid = cidByData.get(b64)
+    if (!cid) {
+      cid = `archived-img-${attachments.length + 1}`
+      const contentType = mime.toLowerCase() === 'image/jpg' ? 'image/jpeg' : mime.toLowerCase()
+      const ext = contentType.split('/')[1] || 'png'
+      attachments.push({ filename: `${cid}.${ext}`, content: Buffer.from(b64, 'base64'), contentType, cid })
+      cidByData.set(b64, cid)
+    }
+    return `cid:${cid}`
+  })
+
+  return { html: out, attachments }
 }
 
 /** Today's date in India (YYYY-MM-DD). */

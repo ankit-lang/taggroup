@@ -5,7 +5,7 @@ import { requireAdmin } from '@/lib/auth/admin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { renderNewsletterEmail } from '@/lib/newsletter/email-template'
 import { NEWSLETTERS, isNewsletterKey, type NewsletterKey } from '@/lib/newsletters'
-import { listRecipients, sendToRecipients, todayIndia } from '@/lib/newsletter-lists'
+import { listRecipients, prepareArchivedHtmlForEmail, sendToRecipients, todayIndia } from '@/lib/newsletter-lists'
 import { buildUnsubscribeHeaders, sendEmail } from '@/lib/email'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -134,10 +134,12 @@ export async function sendTestArchivedIssue(id: string, toRaw: string) {
   if (error || !issue) return { success: false, error: 'Issue not found.' }
 
   const fromName = isNewsletterKey(issue.newsletter) ? NEWSLETTERS[issue.newsletter].name : undefined
+  const prepared = prepareArchivedHtmlForEmail(issue.html)
   const res = await sendEmail({
     to,
     subject: issue.title,
-    html: issue.html,
+    html: prepared.html,
+    attachments: prepared.attachments.length ? prepared.attachments : undefined,
     fromName,
     headers: buildUnsubscribeHeaders(null),
   })
