@@ -49,9 +49,11 @@ function secretOk(given: string | null) {
 /** "Fwd: Fw: TAG Daily Briefing — 04 Dec" → "TAG Daily Briefing — 04 Dec" */
 const cleanSubject = (s: string) => s.replace(/^\s*((fwd?|fw)\s*:\s*)+/i, '').trim()
 
-/** Drops Gmail's "---------- Forwarded message ---------" header block when the issue was forwarded. */
+/** Drops Gmail's "---------- Forwarded message ---------" header block and safe-redirect tracking attrs. */
 function cleanHtml(html: string) {
-  return html.replace(/<div[^>]*class="gmail_attr"[^>]*>[\s\S]*?<\/div>\s*(<br\s*\/?>\s*)*/i, '')
+  return html
+    .replace(/<div[^>]*class="gmail_attr"[^>]*>[\s\S]*?<\/div>\s*(<br\s*\/?>\s*)*/i, '')
+    .replace(/\s+data-saferedirecturl="[^"]*"/gi, '')
 }
 
 type Inline = { filename: string; content: Buffer; contentType: string; cid: string }
@@ -162,6 +164,7 @@ export async function POST(request: Request) {
       subject: outSubject,
       html: unsubscribeUrl => withFooter(html, unsubscribeUrl, NEWSLETTERS[list].name),
       attachments,
+      fromName: NEWSLETTERS[list].name,
     })
     const summary = `${sent} sent${failed.length ? `, ${failed.length} failed` : ''}`
     console.log(`newsletter/from-email: "${outSubject}" → ${list} (${body.message_id}): ${summary}`)

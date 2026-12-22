@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { sendEmail } from '@/lib/email'
-import { briefingEmailAttachments, renderBriefingEmail, siteUrl } from './email-template'
-import { Briefing, BriefingRow, BriefingSchema, BriefingStatus, briefingTitle } from './schema'
+import { buildUnsubscribeHeaders, isResendConfigured, sendEmail } from '@/lib/email'
+import { renderBriefingEmail, siteUrl } from './email-template'
+import { Briefing, BriefingRow, BriefingSchema, BriefingStatus, EDITIONS, briefingTitle } from './schema'
 import { NEWSLETTER_KEYS } from '@/lib/newsletters'
 import { listRecipients } from '@/lib/newsletter-lists'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -83,6 +83,12 @@ export async function sendBriefing(supabase: SupabaseClient, row: BriefingRow, o
 
   // Small concurrency so SMTP providers don't throttle us.
   const queue = [...subscribers]
+  const fromName = row.content.edition ? EDITIONS[row.content.edition].subject : undefined
+  const defaultConcurrency = isResendConfigured() ? 4 : 2
+  const concurrency = Math.max(1, parseInt(process.env.EMAIL_CONCURRENCY || String(defaultConcurrency), 10) || defaultConcurrency)
+  const defaultDelay = isResendConfigured() ? 0 : 250
+  const delayMs = Math.max(0, parseInt(process.env.EMAIL_DELAY_MS || String(defaultDelay), 10) || defaultDelay)
+
   const worker = async () => {
     for (let sub = queue.shift(); sub; sub = queue.shift()) {
       const unsubscribeUrl = sub.unsubscribe_token
@@ -91,17 +97,18 @@ export async function sendBriefing(supabase: SupabaseClient, row: BriefingRow, o
       const res = await sendEmail({
         to: sub.email,
         subject: row.title,
-        html: renderBriefingEmail(row.content, { webUrl, unsubscribeUrl, images: 'cid' }),
-        attachments: briefingEmailAttachments(row.content),
-        headers: unsubscribeUrl
-          ? { 'List-Unsubscribe': `<${unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
-          : undefined,
+        html: renderBriefingEmail(row.content, { webUrl, unsubscribeUrl, images: 'url' }),
+        fromName,
+        headers: buildUnsubscribeHeaders(unsubscribeUrl),
       })
       if (res.success) sent++
       else failed++
+      if (delayMs > 0 && queue.length > 0) {
+        await new Promise(resolve => setTimeout(resolve, delayMs))
+      }
     }
   }
-  await Promise.all(Array.from({ length: 4 }, worker))
+  await Promise.all(Array.from({ length: Math.min(concurrency, Math.max(1, queue.length)) }, worker))
 
   await supabase
     .from('briefings')

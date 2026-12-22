@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import nodemailer from 'nodemailer';
 import { createClient } from '@supabase/supabase-js';
 import { NEWSLETTERS, isNewsletterKey } from '@/lib/newsletters';
 import { subscribe } from '@/lib/newsletter-lists';
+import { isEmailConfigured, sendEmail } from '@/lib/email';
 
 const ContactSchema = z.object({
   type: z.enum(['contact', 'newsletter', 'enquiry']),
@@ -19,16 +19,8 @@ const ContactSchema = z.object({
   sourceUrl: z.string().optional().nullable(),
 });
 
-// Configure Nodemailer transporter
-const transporter = nodemailer.createTransport({
-  host: process.env.EMAIL_HOST || process.env.SMTP_HOST || 'smtp.gmail.com',
-  port: Number(process.env.EMAIL_PORT || process.env.SMTP_PORT) || 587,
-  secure: Number(process.env.EMAIL_PORT) === 465 || process.env.SMTP_SECURE === 'true', 
-  auth: {
-    user: process.env.EMAIL_USER || process.env.SMTP_USER,
-    pass: process.env.EMAIL_PASS || process.env.SMTP_PASS,
-  },
-});
+const esc = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export async function POST(req: NextRequest) {
   try {
@@ -97,16 +89,16 @@ export async function POST(req: NextRequest) {
 
     // 2. Email Dispatch
     let emailSuccess = false;
-    const emailUser = process.env.EMAIL_USER || process.env.SMTP_USER;
+    const emailConfigured = isEmailConfigured();
     
-    if (emailUser && process.env.ADMIN_EMAIL) {
+    if (emailConfigured && process.env.ADMIN_EMAIL) {
       // ---------------------------------------------------------
       // A. Professional HTML Template for Admin Notification
       // ---------------------------------------------------------
       const adminHtmlContent = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e4e8ee; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);">
         <div style="background-color: #1a2332; padding: 24px; text-align: center;">
-          <h2 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0.5px;">New ${validatedData.type.toUpperCase()} Submission</h2>
+          <h2 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0.5px;">New ${esc(validatedData.type.toUpperCase())} Submission</h2>
         </div>
         <div style="padding: 32px; background-color: #ffffff;">
           <p style="color: #5a6778; font-size: 15px; margin-bottom: 24px;">A new inquiry has been submitted via the TAG Group website.</p>
@@ -114,34 +106,34 @@ export async function POST(req: NextRequest) {
           <table style="width: 100%; border-collapse: collapse;">
             <tr>
               <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; width: 140px; color: #7a8898; font-size: 14px; font-weight: 500;">Name</td>
-              <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #1a2332; font-size: 15px; font-weight: 600;">${validatedData.name}</td>
+              <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #1a2332; font-size: 15px; font-weight: 600;">${esc(validatedData.name)}</td>
             </tr>
             <tr>
               <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #7a8898; font-size: 14px; font-weight: 500;">Email</td>
               <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #1a2332; font-size: 15px;">
-                <a href="mailto:${validatedData.email}" style="color: #c9a84c; text-decoration: none;">${validatedData.email}</a>
+                <a href="mailto:${esc(validatedData.email)}" style="color: #c9a84c; text-decoration: none;">${esc(validatedData.email)}</a>
               </td>
             </tr>
             ${validatedData.phone ? `
             <tr>
               <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #7a8898; font-size: 14px; font-weight: 500;">Phone</td>
-              <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #1a2332; font-size: 15px;">${validatedData.phone}</td>
+              <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #1a2332; font-size: 15px;">${esc(validatedData.phone)}</td>
             </tr>` : ''}
             ${validatedData.company ? `
             <tr>
               <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #7a8898; font-size: 14px; font-weight: 500;">Company</td>
-              <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #1a2332; font-size: 15px;">${validatedData.company}</td>
+              <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #1a2332; font-size: 15px;">${esc(validatedData.company)}</td>
             </tr>` : ''}
             ${validatedData.service ? `
             <tr>
               <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #7a8898; font-size: 14px; font-weight: 500;">Service</td>
-              <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #1a2332; font-size: 15px;">${validatedData.service}</td>
+              <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #1a2332; font-size: 15px;">${esc(validatedData.service)}</td>
             </tr>` : ''}
             ${validatedData.sourceUrl ? `
             <tr>
               <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #7a8898; font-size: 14px; font-weight: 500;">Source URL</td>
               <td style="padding: 12px 0; border-bottom: 1px solid #f0f2f5; color: #1a2332; font-size: 14px;">
-                <a href="${validatedData.sourceUrl}" style="color: #c9a84c; text-decoration: none;">View Page</a>
+                <a href="${esc(validatedData.sourceUrl)}" style="color: #c9a84c; text-decoration: none;">View Page</a>
               </td>
             </tr>` : ''}
           </table>
@@ -150,13 +142,13 @@ export async function POST(req: NextRequest) {
           <div style="margin-top: 32px;">
             <h3 style="color: #1a2332; font-size: 16px; margin-bottom: 12px; font-weight: 600;">Message / Details</h3>
             <div style="background-color: #f8fafc; border-left: 4px solid #c9a84c; padding: 16px; border-radius: 0 8px 8px 0; color: #334155; font-size: 15px; line-height: 1.6; white-space: pre-wrap;">
-              ${validatedData.message}
+              ${esc(validatedData.message)}
             </div>
           </div>` : ''}
           ${newsletterLists.length > 0 ? `
           <div style="margin-top: 32px;">
             <h3 style="color: #1a2332; font-size: 16px; margin-bottom: 12px; font-weight: 600;">Newsletters requested:</h3>
-            <ul style="color: #334155; font-size: 15px;">${newsletterLists.map(n => `<li>${NEWSLETTERS[n].name}</li>`).join('')}</ul>
+            <ul style="color: #334155; font-size: 15px;">${newsletterLists.map(n => `<li>${esc(NEWSLETTERS[n].name)}</li>`).join('')}</ul>
           </div>` : ''}
         </div>
         <div style="background-color: #f0f2f5; padding: 16px; text-align: center; color: #7a8898; font-size: 12px;">
@@ -175,10 +167,10 @@ export async function POST(req: NextRequest) {
           <h2 style="color: #ffffff; margin: 0; font-size: 18px; font-weight: 400; opacity: 0.9;">Thank you for getting in touch</h2>
         </div>
         <div style="padding: 40px 32px; background-color: #ffffff;">
-          <p style="color: #1a2332; font-size: 16px; font-weight: 600; margin-top: 0;">Dear ${validatedData.name},</p>
+          <p style="color: #1a2332; font-size: 16px; font-weight: 600; margin-top: 0;">Dear ${esc(validatedData.name)},</p>
           
           <p style="color: #475569; font-size: 16px; line-height: 1.6; margin-bottom: 24px;">
-            We have successfully received your inquiry ${validatedData.service ? `regarding <strong>${validatedData.service}</strong>` : ''}. 
+            We have successfully received your inquiry ${validatedData.service ? `regarding <strong>${esc(validatedData.service)}</strong>` : ''}. 
           </p>
 
           <p style="color: #475569; font-size: 16px; line-height: 1.6; margin-bottom: 24px;">
@@ -202,36 +194,31 @@ export async function POST(req: NextRequest) {
       </div>
       `;
 
-      try {
-        // Send email to Admin
-        await transporter.sendMail({
-          from: process.env.FROM_EMAIL || emailUser,
-          to: process.env.ADMIN_EMAIL,
-          subject: `New Lead [${validatedData.type}]: ${validatedData.name}`,
-          html: adminHtmlContent,
-          replyTo: validatedData.email,
-        });
-        
-        // Send auto-reply to User
-        await transporter.sendMail({
-          from: `"TAG Advisors" <${process.env.FROM_EMAIL || emailUser}>`,
-          to: validatedData.email,
-          subject: "We received your inquiry - TAG Advisors",
-          html: userHtmlContent,
-          replyTo: process.env.ADMIN_EMAIL,
-        });
+      // Send email to Admin (via unified Resend / pooled SMTP helper, with plain-text fallback)
+      const adminRes = await sendEmail({
+        to: process.env.ADMIN_EMAIL,
+        subject: `New Lead [${validatedData.type}]: ${validatedData.name}`,
+        html: adminHtmlContent,
+        replyTo: validatedData.email,
+      });
 
-        emailSuccess = true;
-      } catch (err) {
-        console.error('Email send error:', err);
-      }
+      // Send auto-reply to User
+      const userRes = await sendEmail({
+        to: validatedData.email,
+        subject: 'We received your inquiry - TAG Advisors',
+        html: userHtmlContent,
+        fromName: 'TAG Advisors',
+        replyTo: process.env.ADMIN_EMAIL,
+      });
+
+      emailSuccess = adminRes.success && userRes.success;
     } else {
-      console.warn('SMTP credentials missing. Skipping email dispatch.');
+      console.warn('Email credentials missing. Skipping email dispatch.');
       // Simulate success for local testing if env is missing
       emailSuccess = true;
     }
 
-    if (!supabaseSuccess && !emailSuccess && (process.env.NEXT_PUBLIC_SUPABASE_URL || emailUser)) {
+    if (!supabaseSuccess && !emailSuccess && (process.env.NEXT_PUBLIC_SUPABASE_URL || emailConfigured)) {
       return NextResponse.json({ success: false, error: 'Failed to process submission' }, { status: 500 });
     }
 
@@ -239,7 +226,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error('Contact API Error:', error);
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ success: false, error: (error as any).errors.map((e: any) => e.message).join(', ') }, { status: 400 });
+      return NextResponse.json({ success: false, error: error.issues.map(e => e.message).join(', ') }, { status: 400 });
     }
     return NextResponse.json({ success: false, error: 'An unexpected error occurred' }, { status: 500 });
   }

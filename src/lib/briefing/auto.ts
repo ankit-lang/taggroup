@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { sendEmail } from '@/lib/email'
+import { buildUnsubscribeHeaders, isResendConfigured, sendEmail } from '@/lib/email'
 import { BUNDLED_BRIEFINGS } from '@/data/briefings'
 import { briefingEmailAttachments, renderBriefingEmail, siteUrl } from './email-template'
 import { generateEdition } from './generate'
@@ -156,20 +156,28 @@ export async function runScheduledEdition(opts: { edition?: EditionKey; mode?: R
     let sent = 0
     const failed: string[] = []
     const queue = [...targets.entries()]
+    const defaultConcurrency = isResendConfigured() ? 4 : 2
+    const concurrency = Math.max(1, parseInt(process.env.EMAIL_CONCURRENCY || String(defaultConcurrency), 10) || defaultConcurrency)
+    const defaultDelay = isResendConfigured() ? 0 : 250
+    const delayMs = Math.max(0, parseInt(process.env.EMAIL_DELAY_MS || String(defaultDelay), 10) || defaultDelay)
+
     await Promise.all(
-      Array.from({ length: 3 }, async () => {
+      Array.from({ length: Math.min(concurrency, Math.max(1, queue.length)) }, async () => {
         for (let next = queue.shift(); next; next = queue.shift()) {
           const [to, token] = next
           const unsubscribeUrl = token ? `${siteUrl()}/api/newsletter/unsubscribe?token=${encodeURIComponent(token)}` : null
           const res = await sendEmail({
             to,
             subject,
-            html: renderBriefingEmail(b, { webUrl, unsubscribeUrl, images: 'cid', banner }),
-            attachments,
-            headers: unsubscribeUrl ? { 'List-Unsubscribe': `<${unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined,
+            html: renderBriefingEmail(b, { webUrl, unsubscribeUrl, images: 'url', banner }),
+            fromName: ed.subject,
+            headers: buildUnsubscribeHeaders(unsubscribeUrl),
           })
           if (res.success) sent++
           else failed.push(to)
+          if (delayMs > 0 && queue.length > 0) {
+            await new Promise(resolve => setTimeout(resolve, delayMs))
+          }
         }
       })
     )

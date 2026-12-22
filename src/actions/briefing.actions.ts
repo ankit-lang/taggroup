@@ -6,8 +6,9 @@ import { createClient } from '@/lib/supabase/server'
 import { BriefingRow } from '@/lib/briefing/schema'
 import { parseLlmBriefing } from '@/lib/briefing/llm-format'
 import { briefingPath, nextRef, saveBriefing, sendBriefing } from '@/lib/briefing/service'
-import { briefingEmailAttachments, renderBriefingEmail, siteUrl } from '@/lib/briefing/email-template'
-import { sendEmail } from '@/lib/email'
+import { renderBriefingEmail, siteUrl } from '@/lib/briefing/email-template'
+import { EDITIONS } from '@/lib/briefing/schema'
+import { buildUnsubscribeHeaders, sendEmail } from '@/lib/email'
 import { BUNDLED_BRIEFINGS } from '@/data/briefings'
 
 type Result<T = undefined> = { success: true; message?: string; data?: T } | { success: false; error: string }
@@ -134,8 +135,9 @@ export async function sendTestBriefing(id: string, to: string): Promise<Result> 
   const res = await sendEmail({
     to,
     subject: `[TEST] ${row.title}`,
-    html: renderBriefingEmail(row.content, { webUrl: `${siteUrl()}${briefingPath(row.slug)}`, unsubscribeUrl: null, images: 'cid' }),
-    attachments: briefingEmailAttachments(row.content),
+    html: renderBriefingEmail(row.content, { webUrl: `${siteUrl()}${briefingPath(row.slug)}`, unsubscribeUrl: null, images: 'url' }),
+    fromName: row.content?.edition ? EDITIONS[row.content.edition as keyof typeof EDITIONS]?.subject : undefined,
+    headers: buildUnsubscribeHeaders(null),
   })
   return res.success ? { success: true, message: `Test sent to ${to}.` } : { success: false, error: 'Failed to send test e-mail.' }
 }

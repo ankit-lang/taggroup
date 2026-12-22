@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
 import { z } from 'zod'
 import { createClient } from '@supabase/supabase-js'
-import { sendEmail } from '@/lib/email'
+import { isEmailConfigured, sendEmail } from '@/lib/email'
 import { LEAD_COOKIE, clientIp, rateLimited, signLeadToken } from '@/lib/chatbot/config'
 
 export const runtime = 'nodejs'
@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Could not save your details. Please try again.' }, { status: 500 })
   }
 
-  if (process.env.ADMIN_EMAIL && process.env.EMAIL_USER) {
+  if (process.env.ADMIN_EMAIL && isEmailConfigured()) {
     await sendEmail({
       to: process.env.ADMIN_EMAIL,
       subject: `New chatbot lead: ${lead.name}`,

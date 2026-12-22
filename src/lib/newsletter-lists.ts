@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { sendEmail } from '@/lib/email'
+import { buildUnsubscribeHeaders, isResendConfigured, sendEmail } from '@/lib/email'
 import { siteUrl } from '@/lib/briefing/email-template'
 import { NEWSLETTER_KEYS, type NewsletterKey } from '@/lib/newsletters'
 
@@ -50,7 +50,7 @@ export async function subscribe(
 }
 
 /**
- * Sends one e-mail per recipient (3 at a time, so SMTP isn't throttled), each with its own
+ * Sends one e-mail per recipient (rate-limited for SMTP), each with its own
  * unsubscribe link + RFC 8058 one-click headers. `html` gets that recipient's link (null = none).
  */
 export async function sendToRecipients(opts: {
@@ -58,12 +58,18 @@ export async function sendToRecipients(opts: {
   subject: string
   html: (unsubscribeUrl: string | null) => string
   attachments?: Attachment[]
+  fromName?: string
 }) {
   let sent = 0
   const failed: string[] = []
   const queue = [...opts.recipients.entries()]
+  const defaultConcurrency = isResendConfigured() ? 4 : 2
+  const concurrency = Math.max(1, parseInt(process.env.EMAIL_CONCURRENCY || String(defaultConcurrency), 10) || defaultConcurrency)
+  const defaultDelay = isResendConfigured() ? 0 : 250
+  const delayMs = Math.max(0, parseInt(process.env.EMAIL_DELAY_MS || String(defaultDelay), 10) || defaultDelay)
+
   await Promise.all(
-    Array.from({ length: 3 }, async () => {
+    Array.from({ length: Math.min(concurrency, Math.max(1, queue.length)) }, async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         const [to, token] = next
         const unsubscribeUrl = token ? unsubscribeUrlFor(token) : null
@@ -72,10 +78,14 @@ export async function sendToRecipients(opts: {
           subject: opts.subject,
           html: opts.html(unsubscribeUrl),
           attachments: opts.attachments,
-          headers: unsubscribeUrl ? { 'List-Unsubscribe': `<${unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined,
+          fromName: opts.fromName,
+          headers: buildUnsubscribeHeaders(unsubscribeUrl),
         })
         if (res.success) sent++
         else failed.push(to)
+        if (delayMs > 0 && queue.length > 0) {
+          await new Promise(resolve => setTimeout(resolve, delayMs))
+        }
       }
     })
   )

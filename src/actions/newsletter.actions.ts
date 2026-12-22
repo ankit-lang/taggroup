@@ -34,6 +34,7 @@ export async function dispatchNewsletter(formData: FormData) {
     recipients,
     subject,
     html: unsubscribeUrl => renderNewsletterEmail({ subject, contentHtml: content, imageUrl: image_url, unsubscribeUrl }),
+    fromName: NEWSLETTERS[list].name,
   })
   if (!sent) {
     return { success: false, error: `Failed to send to all ${recipients.size} subscriber(s). Check the SMTP settings (EMAIL_HOST / EMAIL_USER / EMAIL_PASS).` }
