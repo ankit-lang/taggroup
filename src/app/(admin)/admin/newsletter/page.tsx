@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { RichTextEditor } from '@/components/admin/RichTextEditor'
-import { deleteIssue, dispatchNewsletter, getIssues, type IssueRow } from '@/actions/newsletter.actions'
+import { deleteIssue, dispatchNewsletter, getIssues, sendTestArchivedIssue, sendTestNewsletter, type IssueRow } from '@/actions/newsletter.actions'
 import { getListsOverview, type ListSummary } from '@/actions/subscriber.actions'
 import { NEWSLETTERS, type NewsletterKey } from '@/lib/newsletters'
 import { Loader2, Send, Image as ImageIcon, Users, Archive, Download, FileText, Printer, Trash2 } from 'lucide-react'
@@ -14,6 +14,8 @@ export default function AdminNewsletter() {
   const [subject, setSubject] = React.useState('')
   const [content, setContent] = React.useState('')
   const [isSubmitting, setIsSubmitting] = React.useState(false)
+  const [isSendingTest, setIsSendingTest] = React.useState(false)
+  const [testEmail, setTestEmail] = React.useState('')
   const [result, setResult] = React.useState<{ success?: boolean, error?: string, message?: string } | null>(null)
   const [imageUrl, setImageUrl] = React.useState('')
   const [uploadingImage, setUploadingImage] = React.useState(false)
@@ -91,6 +93,20 @@ export default function AdminNewsletter() {
       setImageUrl('')
       load()
     }
+  }
+
+  async function handleSendTest() {
+    setIsSendingTest(true)
+    setResult(null)
+    const formData = new FormData()
+    formData.append('to', testEmail)
+    formData.append('subject', subject)
+    formData.append('content', content)
+    if (imageUrl) formData.append('image_url', imageUrl)
+    if (list) formData.append('newsletter', list)
+    const res = await sendTestNewsletter(formData)
+    setResult(res)
+    setIsSendingTest(false)
   }
 
   return (
@@ -188,8 +204,27 @@ export default function AdminNewsletter() {
                   </div>
                 )}
 
-                <div className="pt-4 border-t border-slate-100">
-                  <Button type="submit" disabled={isSubmitting || !subject || !content || !list || recipients === 0} className="w-full md:w-auto bg-amber-500 hover:bg-amber-600 text-white shadow-sm">
+                <div className="pt-4 border-t border-slate-100 space-y-3">
+                  <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                    <Input
+                      type="email"
+                      value={testEmail}
+                      onChange={e => setTestEmail(e.target.value)}
+                      placeholder="Test e-mail (e.g. name@gmail.com or mail-tester address)"
+                      className="bg-white border-slate-200 text-slate-900 shadow-sm focus-visible:ring-amber-500"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleSendTest}
+                      disabled={isSendingTest || isSubmitting || !subject || !content || !testEmail.trim()}
+                      className="shrink-0 bg-white border-slate-300 text-slate-700 hover:bg-amber-50 hover:border-amber-400"
+                    >
+                      {isSendingTest ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                      Send Test Only
+                    </Button>
+                  </div>
+                  <Button type="submit" disabled={isSubmitting || isSendingTest || !subject || !content || !list || recipients === 0} className="w-full md:w-auto bg-amber-500 hover:bg-amber-600 text-white shadow-sm">
                     {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                     {list ? `Send to ${recipients} ${NEWSLETTERS[list].name} subscriber(s)` : 'Choose a newsletter'}
                   </Button>
@@ -248,6 +283,9 @@ function ArchivePanel({ issues, error, onChanged }: { issues: IssueRow[] | null;
   const [toMonth, setToMonth] = React.useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}`)
   const [images, setImages] = React.useState(true)
   const [busyId, setBusyId] = React.useState<string | null>(null)
+  const [testingId, setTestingId] = React.useState<string | null>(null)
+  const [archiveTestEmail, setArchiveTestEmail] = React.useState('')
+  const [archiveTestResult, setArchiveTestResult] = React.useState<{ success?: boolean; error?: string; message?: string } | null>(null)
 
   let from: string, to: string
   if (months === 'custom') {
@@ -327,12 +365,29 @@ function ArchivePanel({ issues, error, onChanged }: { issues: IssueRow[] | null;
           ))}
         </div>
 
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+          <Input
+            type="email"
+            value={archiveTestEmail}
+            onChange={e => setArchiveTestEmail(e.target.value)}
+            placeholder="Enter one e-mail to test any archived issue below (e.g. rankit2883@gmail.com or mail-tester)"
+            className="bg-white border-slate-200 text-slate-900 shadow-sm focus-visible:ring-amber-500"
+          />
+          <span className="text-xs text-slate-500 whitespace-nowrap">Then click the send icon on a row</span>
+        </div>
+
+        {archiveTestResult && (
+          <div className={`p-3 rounded-md text-sm border ${archiveTestResult.success ? 'bg-green-50 border-green-200 text-green-700' : 'bg-rose-50 border-rose-200 text-rose-600'}`}>
+            {archiveTestResult.success ? archiveTestResult.message : archiveTestResult.error}
+          </div>
+        )}
+
         {error && <p className="text-sm text-rose-600">{error}</p>}
 
         <div className="border border-slate-100 rounded-md max-h-80 overflow-y-auto" data-lenis-prevent>
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-              <tr><th className="p-2.5 text-left">Date</th><th className="p-2.5 text-left">Issue</th><th className="p-2.5 text-left hidden md:table-cell">Sent</th><th className="w-10" /></tr>
+              <tr><th className="p-2.5 text-left">Date</th><th className="p-2.5 text-left">Issue</th><th className="p-2.5 text-left hidden md:table-cell">Sent</th><th className="w-20 text-right pr-3">Actions</th></tr>
             </thead>
             <tbody>
               {issues === null && <tr><td colSpan={4} className="p-4 text-center text-slate-500"><Loader2 className="inline h-4 w-4 animate-spin" /></td></tr>}
@@ -348,21 +403,37 @@ function ArchivePanel({ issues, error, onChanged }: { issues: IssueRow[] | null;
                     {i.status === 'sending' ? 'sending…' : `${i.sent_count}${i.failed_count ? ` (${i.failed_count} failed)` : ''}`}
                   </td>
                   <td className="p-2.5">
-                    <button
-                      title="Remove from archive"
-                      disabled={busyId === i.id}
-                      onClick={async () => {
-                        if (!confirm(`Remove “${i.title}” from the archive? (It has already been sent; this only deletes the saved copy.)`)) return
-                        setBusyId(i.id)
-                        const res = await deleteIssue(i.id)
-                        setBusyId(null)
-                        if (!res.success) alert(res.error)
-                        onChanged()
-                      }}
-                      className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                    >
-                      {busyId === i.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                    </button>
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        title={archiveTestEmail.trim() ? `Send test to ${archiveTestEmail.trim()}` : 'Enter a test e-mail above first'}
+                        disabled={testingId === i.id || !archiveTestEmail.trim()}
+                        onClick={async () => {
+                          setTestingId(i.id)
+                          setArchiveTestResult(null)
+                          const res = await sendTestArchivedIssue(i.id, archiveTestEmail)
+                          setArchiveTestResult(res)
+                          setTestingId(null)
+                        }}
+                        className="p-1 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-50 disabled:opacity-40 disabled:hover:text-slate-400 disabled:hover:bg-transparent"
+                      >
+                        {testingId === i.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                      </button>
+                      <button
+                        title="Remove from archive"
+                        disabled={busyId === i.id}
+                        onClick={async () => {
+                          if (!confirm(`Remove “${i.title}” from the archive? (It has already been sent; this only deletes the saved copy.)`)) return
+                          setBusyId(i.id)
+                          const res = await deleteIssue(i.id)
+                          setBusyId(null)
+                          if (!res.success) alert(res.error)
+                          onChanged()
+                        }}
+                        className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                      >
+                        {busyId === i.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

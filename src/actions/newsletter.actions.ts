@@ -6,6 +6,9 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { renderNewsletterEmail } from '@/lib/newsletter/email-template'
 import { NEWSLETTERS, isNewsletterKey, type NewsletterKey } from '@/lib/newsletters'
 import { listRecipients, sendToRecipients, todayIndia } from '@/lib/newsletter-lists'
+import { buildUnsubscribeHeaders, sendEmail } from '@/lib/email'
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /**
  * Composes and sends an issue to ONE newsletter list (Super Admins only), then archives it.
@@ -87,6 +90,61 @@ export async function getIssues(): Promise<{ issues: IssueRow[]; error?: string 
     .limit(2000)
   if (error) return { issues: [], error: error.message }
   return { issues: (data || []) as IssueRow[] }
+}
+
+export async function sendTestNewsletter(formData: FormData) {
+  const auth = await requireAdmin('super_admin')
+  if ('error' in auth) return { success: false, error: auth.error }
+
+  const to = String(formData.get('to') || '').trim().toLowerCase()
+  const list = formData.get('newsletter')
+  const subject = String(formData.get('subject') || '').trim()
+  const content = String(formData.get('content') || '')
+  const image_url = (formData.get('image_url') as string) || null
+
+  if (!EMAIL_RE.test(to)) return { success: false, error: 'Enter a valid test e-mail address.' }
+  if (!subject || !content) return { success: false, error: 'Subject and content are required.' }
+
+  const fromName = isNewsletterKey(list) ? NEWSLETTERS[list].name : undefined
+  const res = await sendEmail({
+    to,
+    subject,
+    html: renderNewsletterEmail({ subject, contentHtml: content, imageUrl: image_url, unsubscribeUrl: null, recipient: to }),
+    fromName,
+    headers: buildUnsubscribeHeaders(null),
+  })
+  if (!res.success) {
+    return { success: false, error: 'Failed to send test e-mail. Check your Resend / SMTP settings.' }
+  }
+  return { success: true, message: `Test e-mail sent to ${to} (subscribers were not notified).` }
+}
+
+export async function sendTestArchivedIssue(id: string, toRaw: string) {
+  const auth = await requireAdmin('super_admin')
+  if ('error' in auth) return { success: false, error: auth.error }
+
+  const to = toRaw.trim().toLowerCase()
+  if (!EMAIL_RE.test(to)) return { success: false, error: 'Enter a valid test e-mail address.' }
+
+  const { data: issue, error } = await auth.supabase
+    .from('newsletter_issues')
+    .select('title, html, newsletter')
+    .eq('id', id)
+    .single()
+  if (error || !issue) return { success: false, error: 'Issue not found.' }
+
+  const fromName = isNewsletterKey(issue.newsletter) ? NEWSLETTERS[issue.newsletter].name : undefined
+  const res = await sendEmail({
+    to,
+    subject: issue.title,
+    html: issue.html,
+    fromName,
+    headers: buildUnsubscribeHeaders(null),
+  })
+  if (!res.success) {
+    return { success: false, error: 'Failed to send test e-mail. Check your Resend / SMTP settings.' }
+  }
+  return { success: true, message: `Sent “${issue.title}” to ${to} only (subscribers were not notified).` }
 }
 
 export async function deleteIssue(id: string) {
