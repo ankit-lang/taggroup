@@ -4,7 +4,7 @@ import React from 'react';
 import { useI18n } from '@/lib/i18n';
 import { GurgaonOfficeGallery } from '@/components/public/gurgaon-office-gallery';
 
-import { ClientSectors } from '@/components/public/client-sectors';
+import { ClientSectorsPreview } from '@/components/public/client-sectors';
 import { LatestMeridian } from '@/components/public/latest-meridian';
 import type { MeridianIssue } from '@/lib/meridian';
 
@@ -266,8 +266,8 @@ export default function HomeClient({ latestIssues = [] }: { latestIssues?: Merid
       <h2>{t("home.cred_title")}</h2>
       <p className="lead">{t("home.cred_desc")}</p>
     </div>
-    <ClientSectors />
-    <p className="logo-note"><a className="link-arrow" href="/about#credentials">{t("home.cred_btn")} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
+    <ClientSectorsPreview max={8} />
+    <p className="logo-note sector-more"><a className="btn btn-ghost" href="/about#credentials">{t("home.cred_btn")} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
   </div>
 </section>
 

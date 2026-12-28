@@ -423,3 +423,18 @@ img.tagbot-avatar { background: #fff; object-fit: cover; padding: 2px; }
   .hm-highlights { font-size: .84rem; padding-left: 16px; }
 }
 #newsletters, #publications { scroll-margin-top: 110px; }
+
+/* ── Credentials preview grid (home): 8 cards desktop, 4 on phones; full list on About ── */
+.sector-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; max-width: 1080px; margin: 8px auto 0; }
+.sector-grid .sector-card { min-width: 0; width: auto; }
+.sector-grid .sector-card strong, .sector-grid .sector-desc { white-space: normal; }
+.sector-more { margin-top: 28px; }
+.sector-more .btn { gap: 6px; }
+@media (max-width: 960px) { .sector-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .sector-grid { gap: 12px; }
+  .sector-grid > .sector-card:nth-child(n+5) { display: none; }
+}
+/* With "reduce motion" on, the scrolling rows stop: hide the repeat copies used for the loop. */
+@media (prefers-reduced-motion: reduce) { .sector-marquee .logo-track > [aria-hidden="true"] { display: none; } }
+#credentials { scroll-margin-top: 110px; }

@@ -29,3 +29,22 @@ function SectorRow({ items, reverse }: { items: ClientSector[]; reverse?: boolea
     </div>
   )
 }
+
+/**
+ * A fixed preview grid (home page): the first `max` sectors from both rows, no repeats.
+ * CSS shows 8 on desktop and 4 on phones; the full list lives on About → Credentials.
+ */
+export function ClientSectorsPreview({ max = 8 }: { max?: number }) {
+  const items = [...CLIENT_SECTORS_ROW_1, ...CLIENT_SECTORS_ROW_2].slice(0, max)
+  return (
+    <div className="sector-grid" role="list" aria-label="Selected clients by sector">
+      {items.map(s => (
+        <div key={s.title} className="sector-card" role="listitem">
+          <span className="sector-bar" aria-hidden="true" />
+          <strong>{s.title}</strong>
+          <span className="sector-desc">{s.desc}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
